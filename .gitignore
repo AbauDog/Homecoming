@@ -1,0 +1,18 @@
+# ---- UE 專案產生物（可重建）----
+Homecoming/Binaries/
+Homecoming/Intermediate/
+Homecoming/Saved/
+Homecoming/DerivedDataCache/
+Homecoming/.vs/
+Homecoming/*.sln
+Homecoming/*.slnx
+*.VC.db
+*.opensdf
+*.suo
+
+# ---- Python ----
+__pycache__/
+*.pyc
+
+# ---- Office 開啟中的暫存鎖定檔 ----
+~$*

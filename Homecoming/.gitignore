@@ -1,0 +1,11 @@
+# UE 產生的資料夾（可重建，不納入版本控管）
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln
+*.slnx
+*.suo
+*.VC.db
+*.opensdf

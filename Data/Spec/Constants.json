@@ -1,0 +1,8 @@
+{
+  "LargeShipThreshold": 72,
+  "VisualScaleBaseLength": 15,
+  "VisualScaleExponent": 0.7,
+  "VisualScaleReferenceShip": "Fighter",
+  "SourceSha256": "1db23fc2376a51af03f0b70ba92dc276024a8a033401d6f9abefd1ac0432a313",
+  "ExporterVersion": 1
+}

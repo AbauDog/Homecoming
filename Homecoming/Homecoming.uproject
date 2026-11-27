@@ -1,0 +1,18 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "Homecoming - 6DOF space RTS",
+	"Modules": [
+		{
+			"Name": "HomecomingSim",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "Homecoming",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

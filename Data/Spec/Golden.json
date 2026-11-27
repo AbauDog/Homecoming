@@ -1,0 +1,168 @@
+{
+  "SourceSha256": "1db23fc2376a51af03f0b70ba92dc276024a8a033401d6f9abefd1ac0432a313",
+  "ExporterVersion": 1,
+  "Ships": {
+    "Scout": {
+      "BuildCost": 9540,
+      "VisualLength": 6,
+      "ShieldMax": 100,
+      "ShieldRegenPerSec": 1,
+      "CanJump": false,
+      "OptionalSpaceFull": 1.0,
+      "RemainingSpaceFull": 0.0
+    },
+    "Fighter": {
+      "BuildCost": 58150,
+      "VisualLength": 15,
+      "ShieldMax": 100,
+      "ShieldRegenPerSec": 1,
+      "CanJump": false,
+      "OptionalSpaceFull": 1.0,
+      "RemainingSpaceFull": 3.0
+    },
+    "Bomber": {
+      "BuildCost": 306370,
+      "VisualLength": 32,
+      "ShieldMax": 200,
+      "ShieldRegenPerSec": 2,
+      "CanJump": false,
+      "OptionalSpaceFull": 2.0,
+      "RemainingSpaceFull": 10.0
+    },
+    "Escort": {
+      "BuildCost": 454378,
+      "VisualLength": 53,
+      "ShieldMax": 500,
+      "ShieldRegenPerSec": 3,
+      "CanJump": false,
+      "OptionalSpaceFull": 0.0,
+      "RemainingSpaceFull": 24.0
+    },
+    "Destroyer": {
+      "BuildCost": 2043850,
+      "VisualLength": 113,
+      "ShieldMax": 1000,
+      "ShieldRegenPerSec": 6,
+      "CanJump": false,
+      "OptionalSpaceFull": 6.0,
+      "RemainingSpaceFull": 66.0
+    },
+    "Cruiser": {
+      "BuildCost": 7749800,
+      "VisualLength": 240,
+      "ShieldMax": 1500,
+      "ShieldRegenPerSec": 6,
+      "CanJump": false,
+      "OptionalSpaceFull": 28.1,
+      "RemainingSpaceFull": 181.9
+    },
+    "Capital": {
+      "BuildCost": 21126000,
+      "VisualLength": 350,
+      "ShieldMax": 3000,
+      "ShieldRegenPerSec": 12,
+      "CanJump": true,
+      "OptionalSpaceFull": 30.2,
+      "RemainingSpaceFull": 329.8
+    },
+    "Carrier": {
+      "BuildCost": 31621600,
+      "VisualLength": 695,
+      "ShieldMax": 6000,
+      "ShieldRegenPerSec": 24,
+      "CanJump": true,
+      "OptionalSpaceFull": 58.8,
+      "RemainingSpaceFull": 901.2
+    },
+    "Command": {
+      "BuildCost": 297150,
+      "VisualLength": 70,
+      "ShieldMax": 500,
+      "ShieldRegenPerSec": 3,
+      "CanJump": false,
+      "OptionalSpaceFull": 0.0,
+      "RemainingSpaceFull": 36.0
+    },
+    "Research": {
+      "BuildCost": 458600,
+      "VisualLength": 279,
+      "ShieldMax": 100,
+      "ShieldRegenPerSec": 1,
+      "CanJump": false,
+      "OptionalSpaceFull": 0.1,
+      "RemainingSpaceFull": 259.9
+    },
+    "Mothership": {
+      "BuildCost": 116164800,
+      "VisualLength": 1321,
+      "ShieldMax": 18000,
+      "ShieldRegenPerSec": 72,
+      "CanJump": true,
+      "OptionalSpaceFull": 156.0,
+      "RemainingSpaceFull": 2244.0
+    },
+    "Salvager": {
+      "BuildCost": 56450,
+      "VisualLength": 43,
+      "ShieldMax": 0,
+      "ShieldRegenPerSec": 0,
+      "CanJump": false,
+      "OptionalSpaceFull": 0.0,
+      "RemainingSpaceFull": 18.0
+    },
+    "RepairShip": {
+      "BuildCost": 1010700,
+      "VisualLength": 264,
+      "ShieldMax": 0,
+      "ShieldRegenPerSec": 0,
+      "CanJump": false,
+      "OptionalSpaceFull": 0.1,
+      "RemainingSpaceFull": 239.9
+    },
+    "SupplyShip": {
+      "BuildCost": 322250,
+      "VisualLength": 271,
+      "ShieldMax": 0,
+      "ShieldRegenPerSec": 0,
+      "CanJump": false,
+      "OptionalSpaceFull": 20.4,
+      "RemainingSpaceFull": 229.6
+    },
+    "SurveyShip": {
+      "BuildCost": 355700,
+      "VisualLength": 122,
+      "ShieldMax": 500,
+      "ShieldRegenPerSec": 3,
+      "CanJump": false,
+      "OptionalSpaceFull": 6.1,
+      "RemainingSpaceFull": 73.9
+    },
+    "DefenseSatellite": {
+      "BuildCost": 27000,
+      "VisualLength": 68,
+      "ShieldMax": 500,
+      "ShieldRegenPerSec": 3,
+      "CanJump": false,
+      "OptionalSpaceFull": 35,
+      "RemainingSpaceFull": 0
+    },
+    "CargoPod": {
+      "BuildCost": 12820,
+      "VisualLength": 100,
+      "ShieldMax": 0,
+      "ShieldRegenPerSec": 0,
+      "CanJump": false,
+      "OptionalSpaceFull": 0.0,
+      "RemainingSpaceFull": 60.0
+    },
+    "TorpedoPod": {
+      "BuildCost": 532,
+      "VisualLength": 9,
+      "ShieldMax": 100,
+      "ShieldRegenPerSec": 1,
+      "CanJump": false,
+      "OptionalSpaceFull": 0,
+      "RemainingSpaceFull": 2
+    }
+  }
+}

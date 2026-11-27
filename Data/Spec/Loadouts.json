@@ -1,0 +1,1544 @@
+[
+  {
+    "Name": "Scout",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "SensorBooster",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ThrusterS",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ThrusterM",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ThrusterL",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "DecoyLauncher",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldS",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      }
+    ]
+  },
+  {
+    "Name": "Fighter",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "4"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LM",
+        "Count": 12,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": true,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+12(外掛)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "RF",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": true,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1(外掛)"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "DecoyLauncher",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldS",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      }
+    ]
+  },
+  {
+    "Name": "Bomber",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 6,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "6"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LM",
+        "Count": 6,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": true,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+6(外掛)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HL",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HT",
+        "Count": 3,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": true,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+3(外掛)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "RF",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": true,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+4(外掛)"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ThrusterS",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ThrusterM",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ThrusterL",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "DecoyLauncher",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldS",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+2"
+      }
+    ]
+  },
+  {
+    "Name": "Escort",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 16,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "16"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LM",
+        "Count": 4,
+        "Stock": 80,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "4(80)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HL",
+        "Count": 3,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "3"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "RF",
+        "Count": 2,
+        "Stock": 8,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2(8)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DD",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "DecoyLauncher",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldM",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "RepairDrone",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2"
+      }
+    ]
+  },
+  {
+    "Name": "Destroyer",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 28,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "28"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LM",
+        "Count": 6,
+        "Stock": 160,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "6(160)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HL",
+        "Count": 6,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "6"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HT",
+        "Count": 1,
+        "Stock": 8,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1(8)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "RF",
+        "Count": 6,
+        "Stock": 36,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "6(36)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DD",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "4"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "DecoyLauncher",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldM",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "RepairDrone",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "4"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "Jammer",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      }
+    ]
+  },
+  {
+    "Name": "Cruiser",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 34,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "34"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LM",
+        "Count": 8,
+        "Stock": 320,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "8(320)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HL",
+        "Count": 12,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "12"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HT",
+        "Count": 2,
+        "Stock": 18,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2(18)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "RF",
+        "Count": 8,
+        "Stock": 80,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "8(80)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HP",
+        "Count": 2,
+        "Stock": 120,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2(120)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DD",
+        "Count": 6,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "6"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HH",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DP",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+2"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldL",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "RepairDrone",
+        "Count": 8,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "8"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "CargoBay",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "TractorBeam",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "Jammer",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      }
+    ]
+  },
+  {
+    "Name": "Capital",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 48,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "48"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LM",
+        "Count": 8,
+        "Stock": 680,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "8(680)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HL",
+        "Count": 20,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "20"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HT",
+        "Count": 6,
+        "Stock": 72,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "6(72)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "RF",
+        "Count": 10,
+        "Stock": 240,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "10(240)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HP",
+        "Count": 8,
+        "Stock": 480,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "8(480)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DD",
+        "Count": 12,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "12"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HH",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DP",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+4"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldL",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "RepairDrone",
+        "Count": 12,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "12"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "CargoBay",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+2"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "TractorBeam",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "Jammer",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "HyperspaceDrive",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      }
+    ]
+  },
+  {
+    "Name": "Carrier",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 64,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "64"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LM",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": true,
+        "bPerParent": false,
+        "Raw": "4(可生產)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HL",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "4"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HT",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": true,
+        "bPerParent": false,
+        "Raw": "2(可生產)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "RF",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": true,
+        "bPerParent": false,
+        "Raw": "4(可生產)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DD",
+        "Count": 24,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "24"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DP",
+        "Count": 12,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": true,
+        "bPerParent": false,
+        "Raw": "+12(可生產)"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldL",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "4"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "RepairDrone",
+        "Count": 12,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": true,
+        "bPerParent": false,
+        "Raw": "12(可生產)"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "CargoBay",
+        "Count": 8,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+8"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "TractorBeam",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+2"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "Jammer",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "HyperspaceDrive",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      }
+    ]
+  },
+  {
+    "Name": "Command",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 8,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "8"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DD",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "4"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "SensorBooster",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ThrusterS",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ThrusterM",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ThrusterL",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldM",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "RepairDrone",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "Jammer",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      }
+    ]
+  },
+  {
+    "Name": "Research",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "4"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldS",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "CargoBay",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      }
+    ]
+  },
+  {
+    "Name": "Mothership",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 36,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "36"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LM",
+        "Count": 8,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": true,
+        "bPerParent": false,
+        "Raw": "8(可生產)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HL",
+        "Count": 12,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "12"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HT",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": true,
+        "bPerParent": false,
+        "Raw": "2(可生產)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "RF",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": true,
+        "bPerParent": false,
+        "Raw": "2(可生產)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DD",
+        "Count": 36,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "36"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DP",
+        "Count": 64,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": true,
+        "bPerParent": false,
+        "Raw": "+64(可生產)"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldL",
+        "Count": 12,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "12"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "RepairDrone",
+        "Count": 12,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": true,
+        "bPerParent": false,
+        "Raw": "12(可生產)"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "TractorBeam",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+4"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "Jammer",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+2"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "HyperspaceDrive",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      }
+    ]
+  },
+  {
+    "Name": "Salvager",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "RepairDrone",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "TractorBeam",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      }
+    ]
+  },
+  {
+    "Name": "RepairShip",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "RepairDrone",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": true,
+        "bPerParent": false,
+        "Raw": "4(可生產)"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "CargoBay",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "TractorBeam",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      }
+    ]
+  },
+  {
+    "Name": "SupplyShip",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "4"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DD",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "RepairDrone",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "CargoBay",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+4"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "TractorBeam",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      }
+    ]
+  },
+  {
+    "Name": "SurveyShip",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "2"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DD",
+        "Count": 3,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "3"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "SensorBooster",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldM",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "RepairDrone",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "4"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "CargoBay",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "Jammer",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      }
+    ]
+  },
+  {
+    "Name": "DefenseSatellite",
+    "Entries": [
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LL",
+        "Count": 8,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+8"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "LM",
+        "Count": 4,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": true,
+        "Raw": "+4(視主物件)"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "HL",
+        "Count": 2,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+2"
+      },
+      {
+        "ItemType": "Weapon",
+        "ItemId": "DD",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      },
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldM",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": true,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "+1"
+      }
+    ]
+  },
+  {
+    "Name": "CargoPod",
+    "Entries": [
+      {
+        "ItemType": "Equipment",
+        "ItemId": "CargoBay",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      }
+    ]
+  },
+  {
+    "Name": "TorpedoPod",
+    "Entries": [
+      {
+        "ItemType": "Equipment",
+        "ItemId": "ShieldS",
+        "Count": 1,
+        "Stock": 0,
+        "bOptional": false,
+        "bExternal": false,
+        "bProducible": false,
+        "bPerParent": false,
+        "Raw": "1"
+      }
+    ]
+  }
+]

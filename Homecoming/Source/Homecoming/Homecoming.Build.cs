@@ -1,0 +1,12 @@
+using UnrealBuildTool;
+
+// 遊戲與表現層：讀取規格資料表、顯示模擬結果、接收玩家輸入。
+// 只讀取 HomecomingSim 的狀態，不直接修改模擬（一律透過指令）。
+public class Homecoming : ModuleRules
+{
+	public Homecoming(ReadOnlyTargetRules Target) : base(Target)
+	{
+		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "HomecomingSim" });
+	}
+}
