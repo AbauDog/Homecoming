@@ -53,6 +53,11 @@ struct FSimShip
 	bool bLargeShip = false;
 	int32 AttackTargetId = 0;        // 玩家指定的攻擊目標（0 = 自動選最近的敵艦）
 	TArray<FSimWeaponState> Weapons;
+	int32 DisabledTicks = 0;         // 電磁脈衝癱瘓剩餘時間：護盾歸零並失效、能量武器停止
+	int32 DisableImmuneTicks = 0;    // 癱瘓解除後的免疫剩餘時間
+	int32 ImmunityOnRecover = 0;     // 這次癱瘓解除時要給的免疫時間（取自命中的癱瘓武器）
+
+	bool IsDisabled() const { return DisabledTicks > 0; }
 };
 
 /** 飛行中的導彈／魚雷（可被點防攔截）。 */

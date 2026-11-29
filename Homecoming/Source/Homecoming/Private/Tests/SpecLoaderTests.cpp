@@ -87,12 +87,14 @@ bool FSpecParseErrorsTest::RunTest(const FString& Parameters)
 namespace
 {
 	/** 測試用的武器 JSON 列（只填會變動的欄位，其餘給預設值）。 */
-	FString WeaponRow(const TCHAR* Name, const TCHAR* Ammo, double Damage, double Cooldown, bool bInterceptable, double PdMissile = 0, double PdTorpedo = 0)
+	FString WeaponRow(const TCHAR* Name, const TCHAR* Ammo, double Damage, double Cooldown, bool bInterceptable, double PdMissile = 0, double PdTorpedo = 0,
+		const TCHAR* Effect = TEXT(""), double EffectSec = 0, double LargeDurationMul = 1, double ImmunitySec = 0)
 	{
 		return FString::Printf(TEXT(R"({ "Name": "%s", "AmmoType": "%s", "Damage": %g, "DamageRadius": 1, "Range": 1000, "ProjectileSpeed": 100,)")
 			TEXT(R"( "CooldownSec": %g, "bInterceptable": %s, "LargeShipMultiplier": 1.5, "ShieldMultiplier": 0.5, "ArmorMultiplier": 1,)")
-			TEXT(R"( "PDHitChanceVsMissile": %g, "PDHitChanceVsTorpedo": %g })"),
-			Name, Ammo, Damage, Cooldown, bInterceptable ? TEXT("true") : TEXT("false"), PdMissile, PdTorpedo);
+			TEXT(R"( "PDHitChanceVsMissile": %g, "PDHitChanceVsTorpedo": %g, "SpecialEffect": "%s", "EffectDurationSec": %g,)")
+			TEXT(R"( "LargeShipDurationMultiplier": %g, "ImmunityAfterSec": %g })"),
+			Name, Ammo, Damage, Cooldown, bInterceptable ? TEXT("true") : TEXT("false"), PdMissile, PdTorpedo, Effect, EffectSec, LargeDurationMul, ImmunitySec);
 	}
 
 	/** 測試用的配置項目 JSON。 */
@@ -182,6 +184,38 @@ bool FSpecCombatStatsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpecWeaponEffectsTest, "Homecoming.Sim.Spec.ParseWeaponEffects", SpecTestFlags)
+bool FSpecWeaponEffectsTest::RunTest(const FString& Parameters)
+{
+	// 「癱瘓…」→ Disable，持續 10 秒 = 200 tick、免疫 15 秒 = 300 tick、大型艦倍率 0.5
+	HomecomingSpec::FSpecJsonTexts T = MakeSmallTexts();
+	T.Weapons = TEXT("[") + WeaponRow(TEXT("LL"), TEXT("Energy"), 2, 0.5, false) + TEXT(",")
+		+ WeaponRow(TEXT("LM"), TEXT("Kinetic"), 5, 4, true) + TEXT(",")
+		+ WeaponRow(TEXT("DD"), TEXT("Kinetic"), 3, 0.2, false, 0.6, 0.9) + TEXT(",")
+		+ WeaponRow(TEXT("HH"), TEXT("Energy"), 0, 30, false, 0, 0, TEXT("癱瘓：護盾歸零並失效"), 10, 0.5, 15) + TEXT("]");
+	FSimSpecTable Table;
+	TArray<FString> Errors;
+	const bool bOk = HomecomingSpec::ParseSpecTable(T, Table, Errors);
+	for (const FString& E : Errors) { AddError(E); }
+	if (!TestTrue(TEXT("解析成功"), bOk))
+	{
+		return false;
+	}
+	const FSimWeaponSpec& HH = Table.Weapons[Table.FindWeaponIndex(TEXT("HH"))];
+	TestTrue(TEXT("「癱瘓…」→ Disable"), HH.Effect == ESimWeaponEffect::Disable);
+	TestEqual(TEXT("持續 10 秒 = 200 tick"), HH.EffectDurationTicks, 200);
+	TestEqual(TEXT("免疫 15 秒 = 300 tick"), HH.ImmunityAfterTicks, 300);
+	TestEqual(TEXT("大型艦持續倍率 0.5"), HH.LargeShipDurationMultiplier.Raw, FFix::FromRatio(1, 2).Raw);
+	TestTrue(TEXT("沒有特殊效果 → None"), Table.Weapons[Table.FindWeaponIndex(TEXT("LL"))].Effect == ESimWeaponEffect::None);
+
+	// 未知的特殊效果 → 錯誤（避免 Excel 新增效果後模擬默默忽略）
+	T.Weapons = TEXT("[") + WeaponRow(TEXT("LL"), TEXT("Energy"), 2, 0.5, false, 0, 0, TEXT("隱形")) + TEXT("]");
+	TArray<FString> Errors2;
+	TestFalse(TEXT("未知的特殊效果 → 解析失敗"), HomecomingSpec::ParseSpecTable(T, Table, Errors2));
+	TestTrue(TEXT("錯誤訊息提到特殊效果"), Errors2.Num() > 0 && Errors2[0].Contains(TEXT("特殊效果")));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpecLoadoutErrorsTest, "Homecoming.Sim.Spec.ParseLoadoutErrors", SpecTestFlags)
 bool FSpecLoadoutErrorsTest::RunTest(const FString& Parameters)
 {
@@ -248,6 +282,16 @@ bool FSpecLoadShipsJsonTest::RunTest(const FString& Parameters)
 		ArmedCount += S.Weapons.Num() > 0 ? 1 : 0;
 	}
 	TestTrue(TEXT("資料中同時有大型艦與非大型艦"), LargeCount > 0 && LargeCount < Table.Ships.Num());
+	int32 DisableWeapons = 0;
+	for (const FSimWeaponSpec& W : Table.Weapons)
+	{
+		if (W.Effect == ESimWeaponEffect::Disable)
+		{
+			++DisableWeapons;
+			TestTrue(FString::Printf(TEXT("癱瘓武器 %s 有持續時間與範圍"), *W.Id), W.EffectDurationTicks > 0 && W.DamageRadius.Raw > 0);
+		}
+	}
+	TestTrue(TEXT("資料中有癱瘓武器（電磁脈衝炮）"), DisableWeapons > 0);
 	AddInfo(FString::Printf(TEXT("武器 %d 種、裝備 %d 種；大型艦 %d 艘、有武器 %d 艘；大型艦門檻 %.0f"),
 		Table.Weapons.Num(), Table.Equipment.Num(), LargeCount, ArmedCount, Table.LargeShipThreshold.ToDoubleForDisplay()));
 

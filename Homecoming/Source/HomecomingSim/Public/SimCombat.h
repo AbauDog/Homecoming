@@ -50,6 +50,18 @@ namespace SimCombat
 		return W.Damage.Raw > 0 && !W.bInterceptable && W.AmmoType != ESimAmmoType::Unit && !bPointDefenseOnly;
 	}
 
+	/** 癱瘓武器（電磁脈衝炮 HH）：直射、立即命中，對目標周圍 DamageRadius 內的所有船（敵我不分）施加癱瘓。 */
+	inline bool IsDisableWeapon(const FSimWeaponSpec& W)
+	{
+		return W.Effect == ESimWeaponEffect::Disable && W.EffectDurationTicks > 0;
+	}
+
+	/**
+	 * 對一艘船施加癱瘓：免疫中無效；否則護盾歸零，癱瘓時間 = 效果持續（大型艦 × 大型艦持續倍率），
+	 * 已在癱瘓中則取較長者。解除後進入免疫（見 FSimWorld::ResolveCombat 的回復階段）。
+	 */
+	HOMECOMINGSIM_API void ApplyDisable(FSimShip& Target, const FSimWeaponSpec& Weapon);
+
 	/** 發射導彈／魚雷的武器：可被攔截、有傷害與彈速（追蹤導彈 LM、魚雷 HT、反艦導彈 RF）。 */
 	inline bool IsLauncher(const FSimWeaponSpec& W)
 	{

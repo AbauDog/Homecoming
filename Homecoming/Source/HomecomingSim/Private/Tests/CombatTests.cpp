@@ -8,7 +8,7 @@ namespace
 {
 	constexpr EAutomationTestFlags CombatTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter;
 
-	enum EWeapon : int32 { Laser = 0, Rail = 1, PointDefense = 2, Missile = 3, Torpedo = 4, SurePD = 5 };
+	enum EWeapon : int32 { Laser = 0, Rail = 1, PointDefense = 2, Missile = 3, Torpedo = 4, SurePD = 5, Emp = 6 };
 
 	/**
 	 * 測試用規格表：雷射（能量、對護盾 0.5、對大型艦 1.5、兼任點防 0.4／0.75）、軌炮（實體）、
@@ -47,6 +47,13 @@ namespace
 		FSimWeaponSpec* Sure = Add(TEXT("SurePD"), ESimAmmoType::Kinetic, 3, 800, 4);
 		Sure->PDHitChanceVsMissile = FFix::One();
 		Sure->PDHitChanceVsTorpedo = FFix::One();
+		// 電磁脈衝炮：傷害 0、範圍 250、癱瘓 200 tick（大型艦 × 0.5）、解除後免疫 300 tick、冷卻 300 tick
+		FSimWeaponSpec* E = Add(TEXT("EMP"), ESimAmmoType::Energy, 0, 2500, 300);
+		E->DamageRadius = FFix::FromInt(250);
+		E->Effect = ESimWeaponEffect::Disable;
+		E->EffectDurationTicks = 200;
+		E->LargeShipDurationMultiplier = FFix::FromRatio(1, 2);
+		E->ImmunityAfterTicks = 300;
 		return T;
 	}
 
@@ -384,6 +391,43 @@ bool FCombatLaserPDTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("雷射攔截了導彈（射擊 %lld、攔截 %lld）"), World.GetCombatStats().PointDefenseShots, World.GetCombatStats().ProjectilesIntercepted),
 		World.GetCombatStats().ProjectilesIntercepted > 0);
 	TestEqual(TEXT("發射艦在雷射射程外：沒有被雷射打到"), World.FindShip(Launcher)->Armor.Raw, FFix::FromInt(100000).Raw);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatEmpTest, "Homecoming.Sim.Combat.EmpDisables", CombatTestFlags)
+bool FCombatEmpTest::RunTest(const FString& Parameters)
+{
+	FSimWorld World;
+	World.SetSpecTable(MakeTable());
+	const int32 A = World.AddShip(0, FFixVec3::Zero(), MakeShip(100000, 0, { { Emp, 1, SimUnlimitedAmmo } }));
+	const int32 B = World.AddShip(1, FFixVec3::FromInt(1000, 0, 0), MakeShip(1000, 100, { { Laser, 1, SimUnlimitedAmmo }, { Rail, 1, SimUnlimitedAmmo } }));
+	const int32 Friend = World.AddShip(0, FFixVec3::FromInt(1000, 100, 0), MakeShip(1000, 100));        // A 的友艦，在 B 旁邊 100 公尺
+	const int32 Large = World.AddShip(1, FFixVec3::FromInt(1000, -100, 0), MakeShip(1000, 100, {}, true)); // 大型艦
+	const int32 Outside = World.AddShip(1, FFixVec3::FromInt(1000, 400, 0), MakeShip(1000, 100));       // 範圍外
+	auto Ship = [&World](int32 Id) { return World.FindShip(Id); };
+
+	World.Step({ FSimCommand::Attack(1, B, A) }); // B 指定攻擊 A（否則會打旁邊的友艦）
+	TestTrue(TEXT("最近的敵艦 B 被癱瘓、護盾歸零"), Ship(B)->IsDisabled() && Ship(B)->Shield.Raw == 0);
+	TestTrue(TEXT("範圍內的友艦也被癱瘓（敵我不分）"), Ship(Friend)->IsDisabled() && Ship(Friend)->Shield.Raw == 0);
+	TestEqual(TEXT("大型艦癱瘓時間減半：200 × 0.5 = 100（本 tick 已過 1）"), Ship(Large)->DisabledTicks, 99);
+	TestEqual(TEXT("一般船癱瘓 200（本 tick 已過 1）"), Ship(B)->DisabledTicks, 199);
+	TestTrue(TEXT("範圍外的船不受影響"), !Ship(Outside)->IsDisabled() && Ship(Outside)->Shield == FFix::FromInt(100));
+
+	// 癱瘓期間：能量武器（雷射）停火，實體武器（軌炮）照常 → 100 tick 內 A 只受到軌炮 5 發 × 120
+	const FFix ArmorBefore = Ship(A)->Armor;
+	for (int32 t = 0; t < 100; ++t) { World.Step({}); }
+	TestEqual(TEXT("癱瘓中只有實體武器開火（裝甲只少 600）"), (ArmorBefore - Ship(A)->Armor).Raw, FFix::FromInt(600).Raw);
+	TestEqual(TEXT("癱瘓中護盾維持 0"), Ship(B)->Shield.Raw, int64(0));
+
+	// 第 200 tick 解除 → 免疫 300 tick，護盾開始回復
+	for (int32 t = 0; t < 120; ++t) { World.Step({}); }
+	TestFalse(TEXT("200 tick 後解除癱瘓"), Ship(B)->IsDisabled());
+	TestTrue(TEXT("解除後進入免疫"), Ship(B)->DisableImmuneTicks > 0);
+	TestTrue(TEXT("解除後護盾開始回復"), Ship(B)->Shield.Raw > 0);
+
+	// 第 300 tick 電磁脈衝炮再次開火：B 仍在免疫中 → 不受影響
+	for (int32 t = 0; t < 90; ++t) { World.Step({}); }
+	TestTrue(FString::Printf(TEXT("免疫中再次被打不會癱瘓（tick %lld）"), World.GetTick()), !Ship(B)->IsDisabled());
 	return true;
 }
 

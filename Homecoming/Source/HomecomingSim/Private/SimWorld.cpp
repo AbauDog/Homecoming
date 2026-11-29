@@ -234,6 +234,9 @@ uint64 FSimWorld::Checksum() const
 		H.Add(S.Shield);
 		H.Add(S.ShieldRegenCooldown);
 		H.Add(S.AttackTargetId);
+		H.Add(S.DisabledTicks);
+		H.Add(S.DisableImmuneTicks);
+		H.Add(S.ImmunityOnRecover);
 		H.Add(static_cast<int32>(S.Weapons.Num()));
 		for (const FSimWeaponState& W : S.Weapons)
 		{

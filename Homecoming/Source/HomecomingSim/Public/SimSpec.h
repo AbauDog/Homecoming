@@ -15,6 +15,13 @@ enum class ESimAmmoType : uint8
 	Unit,     // 單位：本身是一艘船（例：防禦衛星 DP），不直接造成傷害
 };
 
+/** 武器的特殊效果（Weapons.json 的 SpecialEffect）。 */
+enum class ESimWeaponEffect : uint8
+{
+	None,
+	Disable,  // 癱瘓（電磁脈衝炮）：範圍內敵我不分，護盾歸零並失效、能量武器與能量設備停止
+};
+
 /** 一種武器的規格。 */
 struct FSimWeaponSpec
 {
@@ -31,6 +38,10 @@ struct FSimWeaponSpec
 	FFix ArmorMultiplier = FFix::One();      // 對裝甲倍率
 	FFix PDHitChanceVsMissile;      // 作為點防時，每發命中導彈的機率（0～1）
 	FFix PDHitChanceVsTorpedo;      // 作為點防時，每發命中魚雷的機率（0～1）
+	ESimWeaponEffect Effect = ESimWeaponEffect::None;
+	int32 EffectDurationTicks = 0;  // 效果持續（秒 × 20）
+	FFix LargeShipDurationMultiplier = FFix::One(); // 大型艦的持續時間倍率
+	int32 ImmunityAfterTicks = 0;   // 效果解除後免疫（秒 × 20）
 };
 
 /** 一種裝備的規格（目前只用到護盾；其他效果在 3.4 加入）。 */

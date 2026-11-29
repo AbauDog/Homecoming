@@ -130,7 +130,18 @@ namespace
 			else if (Ammo == TEXT("Unit")) { W.AmmoType = ESimAmmoType::Unit; }
 			else { Errors.Add(FString::Printf(TEXT("%s：AmmoType = %s 不是 Energy／Kinetic／Unit"), *Ctx, *Ammo)); bOk = false; }
 
-			FFix Cooldown;
+			FString Effect;
+			Obj.TryGetStringField(TEXT("SpecialEffect"), Effect);
+			if (Effect.IsEmpty()) { W.Effect = ESimWeaponEffect::None; }
+			else if (Effect.StartsWith(TEXT("癱瘓"))) { W.Effect = ESimWeaponEffect::Disable; }
+			else { Errors.Add(FString::Printf(TEXT("%s：未知的特殊效果「%s」（模擬尚未支援；請在 SpecLoader 加入對應）"), *Ctx, *Effect)); bOk = false; }
+
+			FFix Cooldown, EffectDuration, Immunity;
+			bOk &= ReadFix(Obj, TEXT("EffectDurationSec"), Ctx, EffectDuration, Errors);
+			bOk &= ReadFix(Obj, TEXT("LargeShipDurationMultiplier"), Ctx, W.LargeShipDurationMultiplier, Errors);
+			bOk &= ReadFix(Obj, TEXT("ImmunityAfterSec"), Ctx, Immunity, Errors);
+			W.EffectDurationTicks = SimSpecUtil::SecondsToTicks(EffectDuration);
+			W.ImmunityAfterTicks = SimSpecUtil::SecondsToTicks(Immunity);
 			bOk &= ReadFix(Obj, TEXT("Damage"), Ctx, W.Damage, Errors);
 			bOk &= ReadFix(Obj, TEXT("DamageRadius"), Ctx, W.DamageRadius, Errors);
 			bOk &= ReadFix(Obj, TEXT("Range"), Ctx, W.Range, Errors);

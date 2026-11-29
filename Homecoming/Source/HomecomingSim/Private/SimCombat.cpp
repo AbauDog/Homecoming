@@ -39,6 +39,26 @@ void SimCombat::ApplyHit(FSimShip& Target, const FSimWeaponSpec& Weapon, int32 S
 	Target.Armor -= FFix::Max(FFix::Zero(), ArmorDamage);
 }
 
+void SimCombat::ApplyDisable(FSimShip& Target, const FSimWeaponSpec& Weapon)
+{
+	if (Target.DisableImmuneTicks > 0)
+	{
+		return; // 解除後免疫中
+	}
+	int32 Duration = Weapon.EffectDurationTicks;
+	if (Target.bLargeShip)
+	{
+		Duration = static_cast<int32>((FFix::FromInt(Duration) * Weapon.LargeShipDurationMultiplier).Raw >> FFix::FracBits);
+	}
+	if (Duration <= 0)
+	{
+		return;
+	}
+	Target.DisabledTicks = FMath::Max(Target.DisabledTicks, Duration);
+	Target.ImmunityOnRecover = FMath::Max(Target.ImmunityOnRecover, Weapon.ImmunityAfterTicks);
+	Target.Shield = FFix::Zero(); // 護盾歸零並失效（癱瘓期間不回復）
+}
+
 int32 FSimWorld::FirePointDefense(const FSimShip& Ship, int32 Slot, const FSimWeaponSpec& Spec, int32 MaxShots)
 {
 	int32 Fired = 0;
@@ -94,6 +114,7 @@ void FSimWorld::ResolveCombat()
 	};
 	TArray<FHit> Hits;
 	TArray<FBlast> Blasts;
+	TArray<FBlast> Disables; // 癱瘓（電磁脈衝）的中心點：目標位置
 	TArray<FSimProjectile> Launched;
 
 	// 1) 所有船同時選目標、開火（依 Id 順序產生清單，但先不套用對船的傷害：Id 小的船沒有先手優勢）
@@ -134,6 +155,10 @@ void FSimWorld::ResolveCombat()
 				continue;
 			}
 			const FSimWeaponSpec& Spec = SpecTable.Weapons[W.WeaponIndex];
+			if (Ship.IsDisabled() && Spec.AmmoType == ESimAmmoType::Energy)
+			{
+				continue; // 癱瘓中：能量武器停止（含兼任點防的雷射、電磁脈衝炮本身）
+			}
 			const int32 MaxShots = W.Ammo == SimUnlimitedAmmo ? W.Count : FMath::Min(W.Count, W.Ammo);
 			int32 Fired = 0;
 
@@ -151,7 +176,12 @@ void FSimWorld::ResolveCombat()
 				{
 					continue;
 				}
-				if (SimCombat::IsDirectFireAntiShip(Spec))
+				if (SimCombat::IsDisableWeapon(Spec))
+				{
+					Disables.Add({ Target->Position, W.WeaponIndex }); // 一次齊射只產生一次範圍效果
+					Fired = MaxShots;
+				}
+				else if (SimCombat::IsDirectFireAntiShip(Spec))
 				{
 					Hits.Add({ Target->Id, W.WeaponIndex, MaxShots });
 					Fired = MaxShots;
@@ -242,9 +272,37 @@ void FSimWorld::ResolveCombat()
 		}
 	}
 
-	// 5) 護盾回復：受擊後先等 ShieldRegenDelayTicks，再以每秒回復量回復到上限
+	// 癱瘓（電磁脈衝）：目標周圍半徑內所有船，敵我不分
+	for (const FBlast& Disable : Disables)
+	{
+		const FSimWeaponSpec& Spec = SpecTable.Weapons[Disable.WeaponIndex];
+		for (FSimShip& Ship : Ships)
+		{
+			if ((Ship.Position - Disable.Point).Length() <= Spec.DamageRadius)
+			{
+				SimCombat::ApplyDisable(Ship, Spec);
+			}
+		}
+	}
+
+	// 5) 癱瘓計時與護盾回復：癱瘓中護盾維持 0；解除時進入免疫。
+	//    護盾受擊後先等 ShieldRegenDelayTicks，再以每秒回復量回復到上限
 	for (FSimShip& Ship : Ships)
 	{
+		if (Ship.DisabledTicks > 0)
+		{
+			Ship.Shield = FFix::Zero();
+			if (--Ship.DisabledTicks == 0)
+			{
+				Ship.DisableImmuneTicks = Ship.ImmunityOnRecover; // 解除後免疫
+				Ship.ImmunityOnRecover = 0;
+			}
+			continue;
+		}
+		if (Ship.DisableImmuneTicks > 0)
+		{
+			--Ship.DisableImmuneTicks;
+		}
 		if (Ship.ShieldRegenCooldown > 0)
 		{
 			--Ship.ShieldRegenCooldown;

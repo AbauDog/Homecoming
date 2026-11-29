@@ -50,6 +50,17 @@ namespace
 		PD.PDHitChanceVsMissile = FFix::FromRatio(6, 10);
 		PD.PDHitChanceVsTorpedo = FFix::FromRatio(9, 10);
 		T.Weapons.Add(PD);
+		FSimWeaponSpec Emp;
+		Emp.Id = TEXT("EMP");
+		Emp.AmmoType = ESimAmmoType::Energy;
+		Emp.DamageRadius = FFix::FromInt(120);
+		Emp.Range = FFix::FromInt(800);
+		Emp.CooldownTicks = 200;
+		Emp.Effect = ESimWeaponEffect::Disable;
+		Emp.EffectDurationTicks = 100;
+		Emp.LargeShipDurationMultiplier = FFix::FromRatio(1, 2);
+		Emp.ImmunityAfterTicks = 100;
+		T.Weapons.Add(Emp);
 		return T;
 	}
 
@@ -77,6 +88,7 @@ namespace
 				if (i % 3 == 0) { S.Weapons.Add({ 1, 1, 20 }); }
 				if (i % 4 == 1) { S.Weapons.Add({ 2, 2, 12 }); }                 // 導彈（會被點防攔截，用到種子亂數）
 				if (i % 6 == 2) { S.Weapons.Add({ 3, 1, SimUnlimitedAmmo }); }   // 點防
+				if (i == 12) { S.Weapons.Add({ 4, 1, SimUnlimitedAmmo }); }      // 電磁脈衝炮（癱瘓，敵我不分）
 				const FFixVec3 Pos = FFixVec3::FromInt((i % 5) * 50, (i / 5) * 50, Team * 3000);
 				const FFixVec3 Facing = Team == 0 ? FFixVec3::UnitZ() : FFixVec3::FromInt(-1, 1, -1);
 				World.AddShip(Team, Pos, S, Facing);
@@ -220,9 +232,10 @@ bool FSimDeterminismGoldenTest::RunTest(const FString& Parameters)
 	// 只有「刻意修改模擬規則或測試腳本」時才能更新此值，並在提交說明中註明原因。
 	// 2026-11-27 第一台（i5-8500、MSVC 14.50.35740）產生 0xcebd0cfcecbb4e37。
 	// 2026-11-29 第二台（i5-7400、MSVC 14.50.35740）因加入轉向率限制、種子亂數、戰鬥（直射、導彈、點防）
-	//            （移動模型、亂數與戰鬥狀態納入校驗碼、測試場景加入交戰）而更新；
+	//            （移動模型、亂數與戰鬥狀態納入校驗碼、測試場景加入交戰）而更新為 0xe60b046f91479b42（提交 154ab6d）；
+	//            同日再因加入電磁脈衝炮癱瘓（狀態納入校驗碼、場景加入電磁脈衝炮）更新。
 	//            第一台 pull 後必須跑出相同的值，才算完成跨電腦驗證。
-	constexpr uint64 Golden = 0xe60b046f91479b42ull;
+	constexpr uint64 Golden = 0xa28204f16bed1699ull;
 	const uint64 Actual = RunScript(1200).Last();
 	if (Actual != Golden)
 	{
