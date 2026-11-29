@@ -31,8 +31,11 @@ namespace
 		Rail.CooldownTicks = 40;
 		Rail.LargeShipMultiplier = FFix::FromRatio(3, 2);
 		T.Weapons.Add(Rail);
+		// 魚雷（類別欄位出現前以「半徑 ≥ 50」判定為魚雷；改讀類別後維持相同行為，GoldenChecksum 才能驗證沒有改變結果）
 		FSimWeaponSpec Missile;
-		Missile.Id = TEXT("Missile");
+		Missile.Id = TEXT("Torpedo");
+		Missile.Category = ESimWeaponCategory::Torpedo;
+		Missile.HitPoints = FFix::FromInt(6);
 		Missile.AmmoType = ESimAmmoType::Kinetic;
 		Missile.Damage = FFix::FromInt(12);
 		Missile.DamageRadius = FFix::FromInt(60); // 大於方陣間距 50：範圍傷害的距離衰減與誤傷友軍也納入跨電腦驗證
@@ -61,6 +64,42 @@ namespace
 		Emp.LargeShipDurationMultiplier = FFix::FromRatio(1, 2);
 		Emp.ImmunityAfterTicks = 100;
 		T.Weapons.Add(Emp);
+		FSimWeaponSpec Homing; // 追蹤導彈：受干擾器影響、誘餌全效
+		Homing.Id = TEXT("Homing");
+		Homing.Category = ESimWeaponCategory::HomingMissile;
+		Homing.HitPoints = FFix::One();
+		Homing.AmmoType = ESimAmmoType::Kinetic;
+		Homing.Damage = FFix::FromInt(8);
+		Homing.DamageRadius = FFix::FromInt(10);
+		Homing.Range = FFix::FromInt(1800);
+		Homing.ProjectileSpeed = FFix::FromInt(150);
+		Homing.CooldownTicks = 60;
+		Homing.bInterceptable = true;
+		T.Weapons.Add(Homing);
+
+		// 裝備：誘餌（0.25、持續 200、冷卻 400 tick）、牽引光束（射程 400、可拖體積 40、充能 200）、干擾器（半徑 300、0.3）
+		FSimEquipmentSpec Decoy;
+		Decoy.Id = TEXT("Decoy");
+		Decoy.Effect = ESimEquipmentEffect::Decoy;
+		Decoy.EffectValue = FFix::FromRatio(1, 4);
+		Decoy.EffectDurationTicks = 200;
+		Decoy.CooldownTicks = 400;
+		T.Equipment.Add(Decoy);
+		FSimEquipmentSpec Tractor;
+		Tractor.Id = TEXT("Tractor");
+		Tractor.Effect = ESimEquipmentEffect::Tractor;
+		Tractor.EffectRange = FFix::FromInt(400);
+		Tractor.EffectValue = FFix::FromInt(40);
+		Tractor.CooldownTicks = 200;
+		T.Equipment.Add(Tractor);
+		FSimEquipmentSpec Jammer;
+		Jammer.Id = TEXT("Jammer");
+		Jammer.Effect = ESimEquipmentEffect::Jammer;
+		Jammer.EffectRange = FFix::FromInt(300);
+		Jammer.EffectValue = FFix::FromRatio(3, 10);
+		T.Equipment.Add(Jammer);
+		T.TractorTowSpeedMultiplier = FFix::FromRatio(1, 2);
+		T.TractorOverweightSpeedMultiplier = FFix::FromRatio(1, 2);
 		return T;
 	}
 
@@ -89,6 +128,11 @@ namespace
 				if (i % 4 == 1) { S.Weapons.Add({ 2, 2, 12 }); }                 // 導彈（會被點防攔截，用到種子亂數）
 				if (i % 6 == 2) { S.Weapons.Add({ 3, 1, SimUnlimitedAmmo }); }   // 點防
 				if (i == 12) { S.Weapons.Add({ 4, 1, SimUnlimitedAmmo }); }      // 電磁脈衝炮（癱瘓，敵我不分）
+				if (i % 7 == 3) { S.Weapons.Add({ 5, 2, 16 }); }                 // 追蹤導彈（干擾器、誘餌）
+				S.HullVolume = FFix::FromInt(20 + i * 5);                         // i ≤ 4 的船可被拖行（≤ 40）
+				if (i % 4 == 3) { S.Equipment.Add({ 0, 1, false }); }            // 誘餌投放器
+				if (i == 7 || i == 20) { S.Equipment.Add({ 1, 1, false }); }     // 牽引光束（腳本中自動鎖定最近的敵艦）
+				if (i % 5 == 2) { S.Equipment.Add({ 2, 1, false }); }            // 干擾器
 				const FFixVec3 Pos = FFixVec3::FromInt((i % 5) * 50, (i / 5) * 50, Team * 3000);
 				const FFixVec3 Facing = Team == 0 ? FFixVec3::UnitZ() : FFixVec3::FromInt(-1, 1, -1);
 				World.AddShip(Team, Pos, S, Facing);
@@ -142,7 +186,25 @@ namespace
 		Sums.Reserve(Ticks);
 		for (int32 t = 0; t < Ticks; ++t)
 		{
-			const TArray<FSimCommand> Cmds = ScriptedCommands(World.GetTick(), TargetNudgeRaw);
+			TArray<FSimCommand> Cmds = ScriptedCommands(World.GetTick(), TargetNudgeRaw);
+			if (t % 20 == 0) // 有牽引光束的船：可用時鎖定射程內最近的敵艦（依目前世界狀態決定，各端相同）
+			{
+				for (const FSimShip& S : World.GetShips())
+				{
+					if (S.TractorRange.Raw <= 0 || S.TractorTargetId != 0 || S.TractorCooldown > 0)
+					{
+						continue;
+					}
+					const FSimShip* Nearest = nullptr;
+					FFix NearestDist;
+					for (const FSimShip& O : World.GetShips())
+					{
+						const FFix D = (O.Position - S.Position).Length();
+						if (O.Team != S.Team && D <= S.TractorRange && (!Nearest || D < NearestDist)) { Nearest = &O; NearestDist = D; }
+					}
+					if (Nearest) { Cmds.Add(FSimCommand::Tractor(S.Team, S.Id, Nearest->Id)); }
+				}
+			}
 			World.Step(Cmds, SimRandom::Mix64(static_cast<uint64>(t) * 7919)); // 模擬主機每 tick 附帶的種子
 			Sums.Add(World.Checksum());
 		}
@@ -207,9 +269,11 @@ bool FSimDeterminismSameInputTest::RunTest(const FString& Parameters)
 	int32 Survivors = 0;
 	FSimCombatStats Stats;
 	const TArray<uint64> A = RunScript(1200, 0, &Survivors, &Stats); // 60 秒
-	AddInfo(FString::Printf(TEXT("場景戰鬥統計：導彈發射 %lld、攔截 %lld、引爆 %lld、消失 %lld；點防射擊 %lld"),
-		Stats.ProjectilesLaunched, Stats.ProjectilesIntercepted, Stats.ProjectilesDetonated, Stats.ProjectilesExpired, Stats.PointDefenseShots));
+	AddInfo(FString::Printf(TEXT("場景戰鬥統計：導彈發射 %lld、攔截 %lld、干擾 %lld、改追誘餌 %lld、引爆 %lld、消失 %lld；點防射擊 %lld；誘餌釋放 %lld；牽引鎖定 %lld"),
+		Stats.ProjectilesLaunched, Stats.ProjectilesIntercepted, Stats.ProjectilesJammed, Stats.ProjectilesDecoyed, Stats.ProjectilesDetonated,
+		Stats.ProjectilesExpired, Stats.PointDefenseShots, Stats.DecoysDeployed, Stats.TractorLocks));
 	TestTrue(TEXT("場景同時涵蓋攔截與引爆（跨電腦驗證才會檢查到這兩部分）"), Stats.ProjectilesIntercepted > 0 && Stats.ProjectilesDetonated > 0);
+	TestTrue(TEXT("場景涵蓋干擾、誘餌、牽引"), Stats.ProjectilesJammed > 0 && Stats.ProjectilesDecoyed > 0 && Stats.TractorLocks > 0);
 	const TArray<uint64> B = RunScript(1200);
 	TestTrue(FString::Printf(TEXT("場景中有交戰：50 艘剩 %d 艘"), Survivors), Survivors < 50);
 	for (int32 t = 0; t < A.Num(); ++t)
@@ -233,9 +297,10 @@ bool FSimDeterminismGoldenTest::RunTest(const FString& Parameters)
 	// 2026-11-27 第一台（i5-8500、MSVC 14.50.35740）產生 0xcebd0cfcecbb4e37。
 	// 2026-11-29 第二台（i5-7400、MSVC 14.50.35740）因加入轉向率限制、種子亂數、戰鬥（直射、導彈、點防）
 	//            （移動模型、亂數與戰鬥狀態納入校驗碼、測試場景加入交戰）而更新為 0xe60b046f91479b42（提交 154ab6d）；
-	//            同日再因加入電磁脈衝炮癱瘓（狀態納入校驗碼、場景加入電磁脈衝炮）更新。
+	//            同日再因加入電磁脈衝炮癱瘓（狀態納入校驗碼、場景加入電磁脈衝炮）更新為 0xa28204f16bed1699（提交 3db9d4e）；
+	//            同日再因加入干擾器、誘餌、牽引光束（裝備狀態與導彈失去鎖定納入校驗碼、場景加入追蹤導彈與三種裝備）更新。
 	//            第一台 pull 後必須跑出相同的值，才算完成跨電腦驗證。
-	constexpr uint64 Golden = 0xa28204f16bed1699ull;
+	constexpr uint64 Golden = 0x39fd666f5990c34aull;
 	const uint64 Actual = RunScript(1200).Last();
 	if (Actual != Golden)
 	{

@@ -69,9 +69,9 @@ int32 FSimWorld::FirePointDefense(const FSimShip& Ship, int32 Slot, const FSimWe
 		FFix BestDist;
 		for (FSimProjectile& P : Projectiles)
 		{
-			if (P.Team == Ship.Team || P.HitPoints.Raw <= 0)
+			if (P.Team == Ship.Team || P.HitPoints.Raw <= 0 || P.bLockLost)
 			{
-				continue;
+				continue; // 友方、已擊毀、已失去鎖定（無害）的不打
 			}
 			const FFix Dist = (P.Position - Ship.Position).Length();
 			if (Dist <= Spec.Range && (!Best || Dist < BestDist))
@@ -200,7 +200,7 @@ void FSimWorld::ResolveCombat()
 						P.TargetShipId = Target->Id;
 						P.Position = Ship.Position;
 						P.LastTargetPosition = Target->Position;
-						P.HitPoints = bTorpedo ? SimCombat::TorpedoHitPoints() : SimCombat::MissileHitPoints();
+						P.HitPoints = Spec.HitPoints; // Excel 武器明細「耐久」
 						P.TicksLeft = Lifetime;
 						P.bTorpedo = bTorpedo;
 					}
@@ -223,18 +223,54 @@ void FSimWorld::ResolveCombat()
 	// 2) 移除被攔截的導彈／魚雷
 	Projectiles.RemoveAll([](const FSimProjectile& P) { return P.HitPoints.Raw <= 0; });
 
-	// 3) 導彈／魚雷飛行：每 tick 朝目標目前位置追蹤；目標被擊毀就飛向最後位置。這一 tick 會抵達就引爆
+	// 3) 導彈／魚雷飛行：每 tick 朝目標目前位置追蹤；目標被擊毀就飛向最後位置。這一 tick 會抵達就引爆。
+	//    追蹤前先處理誘餌（目標的誘餌作用中）與干擾器（目標在友方干擾半徑內），每枚各只擲一次
 	const FFix Dt = DeltaTime();
 	for (FSimProjectile& P : Projectiles)
 	{
-		if (const FSimShip* Target = FindShip(P.TargetShipId))
+		const FSimWeaponSpec& Spec = SpecTable.Weapons[P.WeaponIndex];
+		const FFix Step = Spec.ProjectileSpeed * Dt;
+		const FSimShip* Target = P.bLockLost ? nullptr : FindShip(P.TargetShipId);
+		if (Target && !P.bDecoyChecked && Target->DecoyActiveTicks > 0)
+		{
+			P.bDecoyChecked = true;
+			if (Random.Chance(SimRandom::MakeKey(SimCombat::RandomPurposeDecoy, P.Id, 0), SimCombat::DecoyChanceAgainst(Spec, Target->DecoyChance)))
+			{
+				P.TicksLeft = 0; // 改追誘餌：在遠離船艦處無害引爆
+				++CombatStats.ProjectilesDecoyed;
+				continue;
+			}
+		}
+		if (Target && !P.bJamChecked && SimCombat::IsMissile(Spec))
+		{
+			const FFix JamChance = JammerChanceCovering(*Target);
+			if (JamChance.Raw > 0)
+			{
+				P.bJamChecked = true;
+				if (Random.Chance(SimRandom::MakeKey(SimCombat::RandomPurposeJammer, P.Id, 0), JamChance))
+				{
+					const FFixVec3 ToLast = P.LastTargetPosition - P.Position;
+					P.bLockLost = true;
+					P.Direction = ToLast.IsZero() ? FFixVec3::UnitX() : ToLast.Normalized();
+					++CombatStats.ProjectilesJammed;
+				}
+			}
+		}
+		if (P.bLockLost)
+		{
+			P.Position += P.Direction * Step; // 失去鎖定：直飛到消失，不引爆
+			if (--P.TicksLeft <= 0)
+			{
+				++CombatStats.ProjectilesExpired;
+			}
+			continue;
+		}
+		if (Target)
 		{
 			P.LastTargetPosition = Target->Position;
 		}
-		const FSimWeaponSpec& Spec = SpecTable.Weapons[P.WeaponIndex];
 		const FFixVec3 ToTarget = P.LastTargetPosition - P.Position;
 		const FFix Dist = ToTarget.Length();
-		const FFix Step = Spec.ProjectileSpeed * Dt;
 		if (Dist <= Step)
 		{
 			Blasts.Add({ P.LastTargetPosition, P.WeaponIndex });

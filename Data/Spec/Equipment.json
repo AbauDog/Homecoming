@@ -9,6 +9,8 @@
     "EffectValue": 2000,
     "CooldownSec": 0,
     "Description": "感應器距離 +2000 m",
+    "EffectRange": 0,
+    "EffectDurationSec": 0,
     "ShieldCapacity": 0,
     "ShieldRegenPerSec": 0,
     "ShieldRegenDelaySec": 0
@@ -23,6 +25,8 @@
     "EffectValue": 0.1,
     "CooldownSec": 0,
     "Description": "速度加成見 F 欄；轉向率 +10%",
+    "EffectRange": 0,
+    "EffectDurationSec": 0,
     "ShieldCapacity": 0,
     "ShieldRegenPerSec": 0,
     "ShieldRegenDelaySec": 0
@@ -37,6 +41,8 @@
     "EffectValue": 0.15,
     "CooldownSec": 0,
     "Description": "速度加成見 F 欄；轉向率 +15%",
+    "EffectRange": 0,
+    "EffectDurationSec": 0,
     "ShieldCapacity": 0,
     "ShieldRegenPerSec": 0,
     "ShieldRegenDelaySec": 0
@@ -51,6 +57,8 @@
     "EffectValue": 0.2,
     "CooldownSec": 0,
     "Description": "速度加成見 F 欄；轉向率 +20%",
+    "EffectRange": 0,
+    "EffectDurationSec": 0,
     "ShieldCapacity": 0,
     "ShieldRegenPerSec": 0,
     "ShieldRegenDelaySec": 0
@@ -65,6 +73,8 @@
     "EffectValue": 0.25,
     "CooldownSec": 20,
     "Description": "釋放誘餌：追蹤導彈 25% 改追誘餌；對反艦導彈/魚雷效果減半",
+    "EffectRange": 0,
+    "EffectDurationSec": 10,
     "ShieldCapacity": 0,
     "ShieldRegenPerSec": 0,
     "ShieldRegenDelaySec": 0
@@ -79,6 +89,8 @@
     "EffectValue": 100,
     "CooldownSec": 0,
     "Description": "護盾值；回復值見護盾表 H 欄",
+    "EffectRange": 0,
+    "EffectDurationSec": 0,
     "ShieldCapacity": 100,
     "ShieldRegenPerSec": 1,
     "ShieldRegenDelaySec": 2
@@ -93,6 +105,8 @@
     "EffectValue": 500,
     "CooldownSec": 0,
     "Description": "護盾值；回復值見護盾表 H 欄",
+    "EffectRange": 0,
+    "EffectDurationSec": 0,
     "ShieldCapacity": 500,
     "ShieldRegenPerSec": 3,
     "ShieldRegenDelaySec": 3
@@ -107,6 +121,8 @@
     "EffectValue": 1500,
     "CooldownSec": 0,
     "Description": "護盾值；回復值見護盾表 H 欄",
+    "EffectRange": 0,
+    "EffectDurationSec": 0,
     "ShieldCapacity": 1500,
     "ShieldRegenPerSec": 6,
     "ShieldRegenDelaySec": 4
@@ -121,6 +137,8 @@
     "EffectValue": 0.003,
     "CooldownSec": 0,
     "Description": "每架每分鐘修復 0.3% 船體；戰鬥中減半（維修艦為 5%/分）",
+    "EffectRange": 0,
+    "EffectDurationSec": 0,
     "ShieldCapacity": 0,
     "ShieldRegenPerSec": 0,
     "ShieldRegenDelaySec": 0
@@ -135,6 +153,8 @@
     "EffectValue": 50,
     "CooldownSec": 0,
     "Description": "+20 貨物/資源容量（只能放貨物，不能放船艦）",
+    "EffectRange": 0,
+    "EffectDurationSec": 0,
     "ShieldCapacity": 0,
     "ShieldRegenPerSec": 0,
     "ShieldRegenDelaySec": 0
@@ -148,7 +168,9 @@
     "EffectType": "牽引",
     "EffectValue": 40,
     "CooldownSec": 10,
-    "Description": "鎖定 1 個目標（敵／友／殘骸），射程 1500 m。目標船體體積 ≤ 效果值：可拖行（速度 = 本艦速度 × 0.5）；超過：目標速度與轉向 −50%。可拖回受損友艦、打撈殘骸；屬能量設備，受電磁脈衝炮影響時中斷",
+    "Description": "鎖定 1 個目標（敵／友／殘骸），射程 400 m。目標船體體積 ≤ 效果值：可拖行（速度 = 本艦速度 × 0.5）；超過：目標速度與轉向 −50%。可拖回受損友艦、打撈殘骸；屬能量設備，受電磁脈衝炮影響時中斷",
+    "EffectRange": 400,
+    "EffectDurationSec": 0,
     "ShieldCapacity": 0,
     "ShieldRegenPerSec": 0,
     "ShieldRegenDelaySec": 0
@@ -162,7 +184,9 @@
     "EffectType": "電子干擾",
     "EffectValue": 0.3,
     "CooldownSec": 0,
-    "Description": "持續開啟，半徑 2000 m：敵方感應器距離 ×0.5；射向範圍內友方的追蹤導彈／反艦導彈 30% 失去鎖定（魚雷不受影響）。代價：開啟時本艦被偵測距離 ×2；屬能量設備，受電磁脈衝炮影響時中斷",
+    "Description": "持續開啟，半徑 1000 m：敵方感應器距離 ×0.5；射向範圍內友方的追蹤導彈／反艦導彈 30% 失去鎖定（魚雷不受影響）。代價：開啟時本艦被偵測距離 ×2；屬能量設備，受電磁脈衝炮影響時中斷",
+    "EffectRange": 1000,
+    "EffectDurationSec": 0,
     "ShieldCapacity": 0,
     "ShieldRegenPerSec": 0,
     "ShieldRegenDelaySec": 0
@@ -177,6 +201,8 @@
     "EffectValue": 1,
     "CooldownSec": 60,
     "Description": "可躍遷；無此裝置的船須進入有此裝置船艦的可用空間內一同躍遷",
+    "EffectRange": 0,
+    "EffectDurationSec": 0,
     "ShieldCapacity": 0,
     "ShieldRegenPerSec": 0,
     "ShieldRegenDelaySec": 0

@@ -25,11 +25,35 @@ namespace SimCombat
 
 	/** 亂數鍵的用途代號（SimRandom::MakeKey 的第一個參數）。 */
 	constexpr uint32 RandomPurposePointDefense = 1;
+	constexpr uint32 RandomPurposeJammer = 2;  // 鍵 = (2, 導彈 Id, 0)
+	constexpr uint32 RandomPurposeDecoy = 3;   // 鍵 = (3, 導彈 Id, 0)
 
-	/** 導彈的耐久：點防命中 1 發即毀（DESIGN）。 */
-	inline FFix MissileHitPoints() { return FFix::One(); }
-	/** 魚雷的耐久：6（DESIGN：彈鏈點防傷害 3 需 2 發、輕雷射傷害 2 需 3 發）。 */
-	inline FFix TorpedoHitPoints() { return FFix::FromInt(6); }
+	// ---- 裝備（3.4，2026-11-29；數值來自 Excel 裝備明細）----
+	// 干擾器：持續開啟。射向「干擾半徑內友艦」的導彈（追蹤導彈、反艦導彈；魚雷不受影響），
+	//   在目標進入涵蓋時擲一次失去鎖定：失去鎖定的導彈沿原方向直飛到消失，不引爆、點防不再理會。
+	//   「敵方感應器距離 ×0.5」「開啟時本艦被偵測距離 ×2」等感應器／偵測系統再做。
+	// 誘餌投放器：有敵方導彈／魚雷以本艦為目標時自動釋放（冷卻從釋放時起算）。作用期間射向本艦的每枚導彈／魚雷擲一次：
+	//   追蹤導彈以效果值為機率、反艦導彈／魚雷減半，成功則改追誘餌、無害引爆。
+	// 牽引光束：指令鎖定 1 個目標（敵友皆可）。目標船體體積 ≤ 效果值：拖行（目標不自行移動，跟著拖行者位移；
+	//   拖行者最高速度 × 拖行倍率）；超過：目標最高速度與轉向率 × 超重倍率。
+	//   目標超出射程、目標或拖行者被擊毀、拖行者被癱瘓（能量設備）、拖行者自己被拖行時中斷，之後要等充能。
+	//   打撈殘骸等有殘骸系統再做。
+
+	/** 誘餌對反艦導彈、魚雷的效果倍率（Excel 效果說明「對反艦導彈/魚雷效果減半」）。 */
+	inline FFix DecoyReducedEffectMultiplier() { return FFix::FromRatio(1, 2); }
+
+	/** 誘餌改追機率：追蹤導彈 = 效果值；反艦導彈、魚雷 = 效果值 × 0.5；其他 0。 */
+	inline FFix DecoyChanceAgainst(const FSimWeaponSpec& W, FFix DecoyChance)
+	{
+		switch (W.Category)
+		{
+		case ESimWeaponCategory::HomingMissile: return DecoyChance;
+		case ESimWeaponCategory::AntiShipMissile:
+		case ESimWeaponCategory::Torpedo: return DecoyChance * DecoyReducedEffectMultiplier();
+		default: return FFix::Zero();
+		}
+	}
+
 	/** 導彈／魚雷最長飛行時間 = 射程 × 1.5 ÷ 彈速。 */
 	inline FFix ProjectileLifetimeRangeFactor() { return FFix::FromRatio(3, 2); }
 
@@ -68,13 +92,16 @@ namespace SimCombat
 		return W.bInterceptable && W.Damage.Raw > 0 && W.ProjectileSpeed.Raw > 0;
 	}
 
-	/**
-	 * 魚雷或導彈：Excel 沒有「類別」欄位，暫定「可被攔截且範圍半徑 ≥ 50 公尺」為魚雷（範圍武器；現有資料只有 HT）。
-	 * 之後若在 Excel 加上類別欄位，改用欄位判斷。
-	 */
+	/** 魚雷（Excel「類別」= 魚雷）：點防對魚雷的命中率不同；不受干擾器影響。 */
 	inline bool IsTorpedo(const FSimWeaponSpec& W)
 	{
-		return W.bInterceptable && W.DamageRadius >= FFix::FromInt(50);
+		return W.Category == ESimWeaponCategory::Torpedo;
+	}
+
+	/** 導彈（追蹤導彈、反艦導彈）：受干擾器影響。 */
+	inline bool IsMissile(const FSimWeaponSpec& W)
+	{
+		return W.Category == ESimWeaponCategory::HomingMissile || W.Category == ESimWeaponCategory::AntiShipMissile;
 	}
 
 	/**

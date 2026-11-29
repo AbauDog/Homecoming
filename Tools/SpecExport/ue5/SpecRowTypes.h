@@ -73,6 +73,8 @@ struct FWeaponSpecRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) double EffectDurationSec = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) double LargeShipDurationMultiplier = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) double ImmunityAfterSec = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Category;              // 類別：DirectFire／HomingMissile／AntiShipMissile／Torpedo／PointDefense／AreaControl／Unit
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) double HitPoints = 0;          // 耐久（導彈／魚雷被點防命中時扣除）
 	// 非空時，單價 = 該船艦的製造資源（例：DP → DefenseSatellite）；船艦不計入自身
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName CostFromShip;
 };
@@ -90,6 +92,8 @@ struct FEquipmentSpecRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) double EffectValue = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) double CooldownSec = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Description;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) double EffectRange = 0;        // 效果範圍(m)：牽引光束射程、干擾器半徑
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) double EffectDurationSec = 0;  // 效果持續(秒)：誘餌
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) double ShieldCapacity = 0;      // 護盾表（非護盾裝備為 0）
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) double ShieldRegenPerSec = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) double ShieldRegenDelaySec = 0;

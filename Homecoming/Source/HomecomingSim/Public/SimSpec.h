@@ -22,10 +22,27 @@ enum class ESimWeaponEffect : uint8
 	Disable,  // 癱瘓（電磁脈衝炮）：範圍內敵我不分，護盾歸零並失效、能量武器與能量設備停止
 };
 
+/**
+ * 武器類別（Weapons.json 的 Category，對應 Excel 武器明細「類別」）。
+ * 用來區分導彈與魚雷（點防命中率、干擾器、誘餌的效果不同）。兼任點防由點防命中率決定，與類別無關。
+ */
+enum class ESimWeaponCategory : uint8
+{
+	DirectFire,       // 直射（雷射、電磁軌炮）
+	HomingMissile,    // 追蹤導彈：受干擾器影響；誘餌全效
+	AntiShipMissile,  // 反艦導彈：受干擾器影響；誘餌效果減半
+	Torpedo,          // 魚雷：不受干擾器影響；誘餌效果減半
+	PointDefense,     // 點防（只打導彈／魚雷）
+	AreaControl,      // 範圍控制（電磁脈衝炮）
+	Unit,             // 單位（防禦衛星）
+};
+
 /** 一種武器的規格。 */
 struct FSimWeaponSpec
 {
 	FString Id;                     // 程式ID（例：LL）
+	ESimWeaponCategory Category = ESimWeaponCategory::DirectFire;
+	FFix HitPoints;                 // 耐久：導彈／魚雷被點防命中時扣除（點防傷害），≤ 0 即被擊毀；不可攔截的武器為 0
 	ESimAmmoType AmmoType = ESimAmmoType::Energy;
 	FFix Damage;
 	FFix DamageRadius;              // 公尺（範圍傷害半徑）
@@ -44,13 +61,27 @@ struct FSimWeaponSpec
 	int32 ImmunityAfterTicks = 0;   // 效果解除後免疫（秒 × 20）
 };
 
-/** 一種裝備的規格（目前只用到護盾；其他效果在 3.4 加入）。 */
+/** 裝備在戰鬥中的效果（Equipment.json 的 EffectType；護盾另由 ShieldCapacity 處理）。 */
+enum class ESimEquipmentEffect : uint8
+{
+	None,     // 戰鬥中沒有作用（或尚未實作：感應器、推進、維修、貨艙、躍遷…）
+	Decoy,    // 誘餌投放器（「導彈規避」）：有敵方導彈／魚雷來襲時自動釋放
+	Tractor,  // 牽引光束（「牽引」）：能量設備，受電磁脈衝影響
+	Jammer,   // 干擾器（「電子干擾」）：持續開啟的能量設備，受電磁脈衝影響
+};
+
+/** 一種裝備的規格。 */
 struct FSimEquipmentSpec
 {
 	FString Id;                     // 程式ID（例：ShieldM）
 	FFix ShieldCapacity;            // 每件提供的護盾值（非護盾裝備為 0）
 	FFix ShieldRegenPerSec;         // 每件的護盾回復／秒
 	int32 ShieldRegenDelayTicks = 0; // 受擊後停止回復的時間（秒 × 20）
+	ESimEquipmentEffect Effect = ESimEquipmentEffect::None;
+	FFix EffectValue;               // 誘餌：追蹤導彈改追誘餌的機率；牽引：可拖行的船體體積上限；干擾：導彈失去鎖定的機率
+	FFix EffectRange;               // 公尺：牽引光束射程、干擾器作用半徑
+	int32 CooldownTicks = 0;        // 冷卻／充能（秒 × 20）
+	int32 EffectDurationTicks = 0;  // 每次效果持續（秒 × 20；誘餌）
 };
 
 /** 彈藥無限（能量武器、可生產、目前沒有庫存資料的點防）。 */
@@ -86,6 +117,7 @@ struct FSimShipSpec
 	FFix MaxAccel;           // 公尺/秒²（Excel「加速度」）；0 = 無法自行移動（例：防禦衛星、貨櫃）
 	FFix TurnRateDegPerSec;  // 度/秒（Excel「轉向率」）：船頭每秒最多轉動的角度
 	FFix Space;              // 可用空間
+	FFix HullVolume;         // 船體體積（牽引光束判斷能否拖行）
 	FFix Armor;              // 裝甲（耐久；歸零即擊毀）
 	bool bLargeShip = false; // 大型艦：可用空間 ≥ Constants.json 的 LargeShipThreshold
 	FFix ShieldMax;          // 護盾上限 = Σ 護盾裝備數量 × 每件護盾值
@@ -104,6 +136,8 @@ struct FSimSpecTable
 	TArray<FSimWeaponSpec> Weapons;      // 順序與 Weapons.json 相同
 	TArray<FSimEquipmentSpec> Equipment; // 順序與 Equipment.json 相同
 	FFix LargeShipThreshold;             // 大型艦門檻（可用空間）
+	FFix TractorTowSpeedMultiplier = FFix::One();        // 牽引拖行時，拖行者的速度倍率（Excel 0.5）
+	FFix TractorOverweightSpeedMultiplier = FFix::One(); // 目標太重拖不動時，目標的速度與轉向倍率（Excel 0.5）
 
 	/** 依程式ID尋找（區分大小寫）；找不到回傳 nullptr。 */
 	const FSimShipSpec* FindShip(const FString& Id) const

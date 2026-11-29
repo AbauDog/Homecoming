@@ -57,6 +57,26 @@ struct FSimShip
 	int32 DisableImmuneTicks = 0;    // 癱瘓解除後的免疫剩餘時間
 	int32 ImmunityOnRecover = 0;     // 這次癱瘓解除時要給的免疫時間（取自命中的癱瘓武器）
 
+	// ---- 裝備（3.4；同種裝備多件時不疊加，取最大值）----
+	FFix HullVolume;                 // 船體體積（牽引光束判斷能否拖行）
+	FFix JammerRange;                // 干擾器作用半徑（0 = 沒有干擾器）；癱瘓中失效
+	FFix JammerChance;               // 射向半徑內友艦的導彈失去鎖定的機率
+	FFix DecoyChance;                // 誘餌：追蹤導彈改追誘餌的機率（0 = 沒有誘餌投放器）
+	int32 DecoyDurationTicks = 0;
+	int32 DecoyCooldownTicks = 0;
+	int32 DecoyActiveTicks = 0;      // 誘餌剩餘作用時間
+	int32 DecoyCooldown = 0;         // 距離可再次釋放的 tick 數（從釋放時開始計）
+	FFix TractorRange;               // 牽引光束射程（0 = 沒有牽引光束）
+	FFix TractorMaxHullVolume;       // 可拖行的船體體積上限
+	int32 TractorCooldownTicks = 0;
+	int32 TractorTargetId = 0;       // 牽引中的目標（0 = 未牽引）
+	int32 TractorCooldown = 0;       // 光束中斷或放開後的充能剩餘時間
+	// 每 tick 移動前由牽引光束重新計算
+	int32 TowedById = 0;             // 被哪艘船拖行（0 = 沒有）：不自行移動，跟著拖行者位移
+	FFix SpeedMultiplier = FFix::One(); // 最高速度倍率（拖行者 × 拖行倍率；拖不動的目標 × 超重倍率）
+	FFix TurnMultiplier = FFix::One();  // 轉向率倍率（拖不動的目標 × 超重倍率）
+	FFix TurnStepRad;                // 每 tick 最大轉角（弧度），轉向率被降低時重新計算 sin／cos 用
+
 	bool IsDisabled() const { return DisabledTicks > 0; }
 };
 
@@ -73,6 +93,10 @@ struct FSimProjectile
 	FFix HitPoints;              // 被點防命中時扣除；≤ 0 即被攔截
 	int32 TicksLeft = 0;         // 剩餘飛行時間；歸零就消失（不引爆）
 	bool bTorpedo = false;       // 點防對魚雷、導彈的命中率不同
+	bool bLockLost = false;      // 被干擾器干擾而失去鎖定：沿原方向直飛到消失，不引爆、點防不再理會
+	bool bJamChecked = false;    // 已擲過干擾（每枚只擲一次）
+	bool bDecoyChecked = false;  // 已擲過誘餌（每枚只擲一次）
+	FFixVec3 Direction;          // 失去鎖定時的飛行方向（單位向量）
 };
 
 /** 戰鬥統計（累計值；供批次對戰模擬器與測試使用，不影響模擬）。 */
@@ -83,6 +107,10 @@ struct FSimCombatStats
 	int64 ProjectilesDetonated = 0;
 	int64 ProjectilesExpired = 0;
 	int64 PointDefenseShots = 0;
+	int64 ProjectilesJammed = 0;     // 被干擾器干擾而失去鎖定
+	int64 ProjectilesDecoyed = 0;    // 改追誘餌（無害引爆）
+	int64 DecoysDeployed = 0;        // 誘餌釋放次數
+	int64 TractorLocks = 0;          // 牽引光束鎖定次數
 };
 
 enum class ESimCommandType : uint8
@@ -90,6 +118,7 @@ enum class ESimCommandType : uint8
 	MoveTo,
 	Stop,      // 停止移動（不清除攻擊目標）
 	Attack,    // 指定攻擊目標（TargetShipId = 0 取消，回到自動選目標）
+	Tractor,   // 牽引光束鎖定目標（敵友皆可；TargetShipId = 0 放開）
 };
 
 /** 玩家（或電腦玩家）下達的指令；這是唯一會改變模擬狀態的輸入。 */
@@ -112,6 +141,14 @@ struct FSimCommand
 	static FSimCommand Attack(int32 InPlayer, int32 InShip, int32 InTargetShip)
 	{
 		FSimCommand C; C.PlayerId = InPlayer; C.Type = ESimCommandType::Attack; C.ShipId = InShip; C.TargetShipId = InTargetShip; return C;
+	}
+	/**
+	 * 牽引光束鎖定目標（敵友皆可，不能是自己）。只有在「有牽引光束、未癱瘓、充能完畢、目前沒有目標、目標在射程內」時生效，
+	 * 否則各端一致地忽略；換目標要先放開（TargetShipId = 0），放開後要等充能。
+	 */
+	static FSimCommand Tractor(int32 InPlayer, int32 InShip, int32 InTargetShip)
+	{
+		FSimCommand C; C.PlayerId = InPlayer; C.Type = ESimCommandType::Tractor; C.ShipId = InShip; C.TargetShipId = InTargetShip; return C;
 	}
 };
 
@@ -175,6 +212,15 @@ private:
 	FSimShip* FindShipMutable(int32 Id);
 	void ApplyCommand(const FSimCommand& Command);
 	static void Integrate(FSimShip& Ship);
+	/**
+	 * 裝備（移動前，實作在 SimEquipment.cpp）：牽引光束中斷檢查與充能、決定誰被拖行、計算速度／轉向倍率；
+	 * 誘餌計時與自動釋放。
+	 */
+	void UpdateEquipment();
+	/** 被拖行的船跟著拖行者位移（移動後）。Before = 移動前各船位置（與 Ships 同順序）。 */
+	void ApplyTowing(const TArray<FFixVec3>& Before);
+	/** 目標所在位置被友方干擾器涵蓋時的失去鎖定機率（多具取最大；癱瘓中的干擾器無效）；0 = 沒有涵蓋。 */
+	FFix JammerChanceCovering(const FSimShip& Target) const;
 	/** 戰鬥：選目標、開火、點防、導彈飛行與引爆、套用傷害、護盾回復、移除擊毀的船（實作在 SimCombat.cpp）。 */
 	void ResolveCombat();
 	/** 點防：對射程內的敵方導彈／魚雷射擊（每發擲命中），回傳實際射出的發數（0 = 射程內沒有可攔截的目標）。 */

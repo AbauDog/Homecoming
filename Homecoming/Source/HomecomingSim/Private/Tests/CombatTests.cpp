@@ -38,10 +38,14 @@ namespace
 		PD->PDHitChanceVsTorpedo = FFix::FromRatio(9, 10);
 		FSimWeaponSpec* M = Add(TEXT("Missile"), ESimAmmoType::Kinetic, 5, 3000, 20);
 		M->bInterceptable = true;
+		M->Category = ESimWeaponCategory::HomingMissile;
+		M->HitPoints = FFix::One();
 		M->ProjectileSpeed = FFix::FromInt(120);
 		M->DamageRadius = FFix::FromInt(4);
 		FSimWeaponSpec* Tp = Add(TEXT("Torpedo"), ESimAmmoType::Kinetic, 50, 4000, 240);
 		Tp->bInterceptable = true;
+		Tp->Category = ESimWeaponCategory::Torpedo;
+		Tp->HitPoints = FFix::FromInt(6);
 		Tp->ProjectileSpeed = FFix::FromInt(60);
 		Tp->DamageRadius = FFix::FromInt(80);
 		FSimWeaponSpec* Sure = Add(TEXT("SurePD"), ESimAmmoType::Kinetic, 3, 800, 4);
@@ -138,7 +142,8 @@ bool FCombatWeaponRolesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("導彈不是直射武器"), SimCombat::IsDirectFireAntiShip(T.Weapons[Missile]));
 	TestTrue(TEXT("導彈、魚雷是發射器"), SimCombat::IsLauncher(T.Weapons[Missile]) && SimCombat::IsLauncher(T.Weapons[Torpedo]));
 	TestTrue(TEXT("點防、雷射可兼任點防"), SimCombat::IsPointDefenseCapable(T.Weapons[PointDefense]) && SimCombat::IsPointDefenseCapable(T.Weapons[Laser]));
-	TestTrue(TEXT("範圍半徑 80 → 魚雷；4 → 導彈"), SimCombat::IsTorpedo(T.Weapons[Torpedo]) && !SimCombat::IsTorpedo(T.Weapons[Missile]));
+	TestTrue(TEXT("類別：魚雷是魚雷、導彈是導彈"), SimCombat::IsTorpedo(T.Weapons[Torpedo]) && !SimCombat::IsTorpedo(T.Weapons[Missile])
+		&& SimCombat::IsMissile(T.Weapons[Missile]) && !SimCombat::IsMissile(T.Weapons[Torpedo]));
 
 	// 只有點防的船，敵艦在射程內也不開火
 	FSimWorld World;
@@ -312,11 +317,12 @@ bool FCombatPDInterceptTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatTorpedoTest, "Homecoming.Sim.Combat.TorpedoHitPoints", CombatTestFlags)
 bool FCombatTorpedoTest::RunTest(const FString& Parameters)
 {
-	// 魚雷耐久 6：必中點防（傷害 3）要 2 發；必中雷射（傷害 2）要 3 發
-	auto ShotsToKill = [](int32 Damage)
+	// 魚雷耐久 6（取自規格「耐久」）：必中點防（傷害 3）要 2 發；必中雷射（傷害 2）要 3 發；耐久改 9 → 傷害 3 要 3 發
+	auto ShotsToKill = [](int32 Damage, int32 HitPoints = 6)
 	{
 		FSimSpecTable T = MakeTable();
 		T.Weapons[SurePD].Damage = FFix::FromInt(Damage);
+		T.Weapons[Torpedo].HitPoints = FFix::FromInt(HitPoints);
 		FSimWorld World;
 		World.SetSpecTable(T);
 		World.AddShip(0, FFixVec3::Zero(), MakeShip(100, 0, { { Torpedo, 1, 1 } }));
@@ -326,6 +332,7 @@ bool FCombatTorpedoTest::RunTest(const FString& Parameters)
 	};
 	TestEqual(TEXT("傷害 3：2 發擊毀魚雷"), ShotsToKill(3), int64(2));
 	TestEqual(TEXT("傷害 2：3 發擊毀魚雷"), ShotsToKill(2), int64(3));
+	TestEqual(TEXT("耐久 9、傷害 3：3 發擊毀魚雷"), ShotsToKill(3, 9), int64(3));
 	return true;
 }
 

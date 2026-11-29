@@ -14,13 +14,15 @@
     "bInterceptable": false,
     "LargeShipMultiplier": 0.5,
     "PDHitChanceVsMissile": 0.4,
-    "PDHitChanceVsTorpedo": 0.75,
+    "PDHitChanceVsTorpedo": 0.6,
     "ShieldMultiplier": 0.5,
     "ArmorMultiplier": 1,
     "SpecialEffect": "",
     "EffectDurationSec": 0,
     "LargeShipDurationMultiplier": 0,
     "ImmunityAfterSec": 0,
+    "Category": "DirectFire",
+    "HitPoints": 0,
     "CostFromShip": ""
   },
   {
@@ -45,6 +47,8 @@
     "EffectDurationSec": 0,
     "LargeShipDurationMultiplier": 0,
     "ImmunityAfterSec": 0,
+    "Category": "HomingMissile",
+    "HitPoints": 1,
     "CostFromShip": ""
   },
   {
@@ -69,6 +73,8 @@
     "EffectDurationSec": 0,
     "LargeShipDurationMultiplier": 0,
     "ImmunityAfterSec": 0,
+    "Category": "DirectFire",
+    "HitPoints": 0,
     "CostFromShip": ""
   },
   {
@@ -93,6 +99,8 @@
     "EffectDurationSec": 0,
     "LargeShipDurationMultiplier": 0,
     "ImmunityAfterSec": 0,
+    "Category": "Torpedo",
+    "HitPoints": 6,
     "CostFromShip": ""
   },
   {
@@ -117,6 +125,8 @@
     "EffectDurationSec": 0,
     "LargeShipDurationMultiplier": 0,
     "ImmunityAfterSec": 0,
+    "Category": "AntiShipMissile",
+    "HitPoints": 1,
     "CostFromShip": ""
   },
   {
@@ -141,6 +151,8 @@
     "EffectDurationSec": 0,
     "LargeShipDurationMultiplier": 0,
     "ImmunityAfterSec": 0,
+    "Category": "DirectFire",
+    "HitPoints": 0,
     "CostFromShip": ""
   },
   {
@@ -157,14 +169,16 @@
     "AmmoCost": 1,
     "bInterceptable": false,
     "LargeShipMultiplier": 0.5,
-    "PDHitChanceVsMissile": 0.6,
-    "PDHitChanceVsTorpedo": 0.9,
+    "PDHitChanceVsMissile": 0.5,
+    "PDHitChanceVsTorpedo": 0.75,
     "ShieldMultiplier": 1,
     "ArmorMultiplier": 0.7,
     "SpecialEffect": "",
     "EffectDurationSec": 0,
     "LargeShipDurationMultiplier": 0,
     "ImmunityAfterSec": 0,
+    "Category": "PointDefense",
+    "HitPoints": 0,
     "CostFromShip": ""
   },
   {
@@ -189,6 +203,8 @@
     "EffectDurationSec": 10,
     "LargeShipDurationMultiplier": 0.5,
     "ImmunityAfterSec": 15,
+    "Category": "AreaControl",
+    "HitPoints": 0,
     "CostFromShip": ""
   },
   {
@@ -213,6 +229,8 @@
     "EffectDurationSec": 0,
     "LargeShipDurationMultiplier": 0,
     "ImmunityAfterSec": 0,
+    "Category": "Unit",
+    "HitPoints": 0,
     "CostFromShip": "DefenseSatellite"
   }
 ]

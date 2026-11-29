@@ -52,6 +52,7 @@ int32 FSimWorld::AddShip(int32 Team, const FFixVec3& Position, FFix MaxSpeed, FF
 	// 每 tick 最大轉角（弧度），上限 π/4 以確保 SinCosSmall 的精度
 	const FFix StepRad = FFix::Min(SimAngle::DegToRad(Ship.TurnRateDegPerSec) / FFix::FromInt(TicksPerSecond), SimAngle::QuarterPi());
 	SimAngle::SinCosSmall(StepRad, Ship.TurnSinPerTick, Ship.TurnCosPerTick);
+	Ship.TurnStepRad = StepRad;
 	Ship.Armor = Ship.MaxArmor = FFix::One(); // 只有移動數值的船（測試用）：裝甲 1、沒有武器與護盾
 	return Ship.Id;
 }
@@ -72,6 +73,35 @@ int32 FSimWorld::AddShip(int32 Team, const FFixVec3& Position, const FSimShipSpe
 		W.WeaponIndex = M.WeaponIndex;
 		W.Count = M.Count;
 		W.Ammo = M.AmmoCapacity;
+	}
+	Ship.HullVolume = Spec.HullVolume;
+	for (const FSimEquipmentMount& M : Spec.Equipment)
+	{
+		check(SpecTable.Equipment.IsValidIndex(M.EquipmentIndex)); // 有裝備的船必須先 SetSpecTable
+		const FSimEquipmentSpec& E = SpecTable.Equipment[M.EquipmentIndex];
+		if (M.Count <= 0)
+		{
+			continue;
+		}
+		switch (E.Effect) // 同種裝備多件時不疊加（取最大值）
+		{
+		case ESimEquipmentEffect::Decoy:
+			Ship.DecoyChance = FFix::Max(Ship.DecoyChance, E.EffectValue);
+			Ship.DecoyDurationTicks = FMath::Max(Ship.DecoyDurationTicks, E.EffectDurationTicks);
+			Ship.DecoyCooldownTicks = FMath::Max(Ship.DecoyCooldownTicks, E.CooldownTicks);
+			break;
+		case ESimEquipmentEffect::Tractor:
+			Ship.TractorRange = FFix::Max(Ship.TractorRange, E.EffectRange);
+			Ship.TractorMaxHullVolume = FFix::Max(Ship.TractorMaxHullVolume, E.EffectValue);
+			Ship.TractorCooldownTicks = FMath::Max(Ship.TractorCooldownTicks, E.CooldownTicks);
+			break;
+		case ESimEquipmentEffect::Jammer:
+			Ship.JammerRange = FFix::Max(Ship.JammerRange, E.EffectRange);
+			Ship.JammerChance = FFix::Max(Ship.JammerChance, E.EffectValue);
+			break;
+		case ESimEquipmentEffect::None:
+			break;
+		}
 	}
 	return Id;
 }
@@ -116,6 +146,26 @@ void FSimWorld::ApplyCommand(const FSimCommand& Command)
 			Ship->AttackTargetId = Command.TargetShipId; // 只能指定敵艦；不存在或友艦的目標各端一致地忽略
 		}
 		break;
+	case ESimCommandType::Tractor:
+		if (Command.TargetShipId == 0)
+		{
+			if (Ship->TractorTargetId != 0)
+			{
+				Ship->TractorTargetId = 0; // 放開：開始充能
+				Ship->TractorCooldown = Ship->TractorCooldownTicks;
+			}
+		}
+		else if (Ship->TractorRange.Raw > 0 && Ship->TractorTargetId == 0 && Ship->TractorCooldown == 0 && !Ship->IsDisabled()
+			&& Command.TargetShipId != Ship->Id)
+		{
+			const FSimShip* Target = FindShip(Command.TargetShipId);
+			if (Target && (Target->Position - Ship->Position).Length() <= Ship->TractorRange)
+			{
+				Ship->TractorTargetId = Target->Id; // 敵友皆可；條件不符各端一致地忽略
+				++CombatStats.TractorLocks;
+			}
+		}
+		break;
 	}
 }
 
@@ -123,6 +173,8 @@ void FSimWorld::Integrate(FSimShip& Ship)
 {
 	const FFix Dt = DeltaTime();
 	FFix TargetSpeed = FFix::Zero(); // 沒有目標（或已 Stop）時減速到 0
+	// 牽引光束的影響（倍率 1 時與原本完全相同）
+	const FFix MaxSpeed = Ship.SpeedMultiplier == FFix::One() ? Ship.MaxSpeed : Ship.MaxSpeed * Ship.SpeedMultiplier;
 
 	if (Ship.bHasMoveTarget)
 	{
@@ -130,12 +182,17 @@ void FSimWorld::Integrate(FSimShip& Ship)
 		const FFix Distance = ToTarget.Length();
 		const bool bOutsideArrive = Distance > ArriveDistance();
 
-		// 1) 船頭朝目標方向轉動（受轉向率限制）
+		// 1) 船頭朝目標方向轉動（受轉向率限制；轉向率被降低時以定點數重算這一 tick 的轉角）
 		FFix Align = FFix::One(); // cos(船頭與目標方向的夾角)
 		if (bOutsideArrive)
 		{
 			const FFixVec3 Dir = ToTarget / Distance;
-			Ship.Forward = RotateTowards(Ship.Forward, Dir, Ship.TurnSinPerTick, Ship.TurnCosPerTick);
+			FFix SinStep = Ship.TurnSinPerTick, CosStep = Ship.TurnCosPerTick;
+			if (Ship.TurnMultiplier != FFix::One())
+			{
+				SimAngle::SinCosSmall(Ship.TurnStepRad * Ship.TurnMultiplier, SinStep, CosStep);
+			}
+			Ship.Forward = RotateTowards(Ship.Forward, Dir, SinStep, CosStep);
 			Align = Ship.Forward.Dot(Dir);
 		}
 
@@ -161,7 +218,7 @@ void FSimWorld::Integrate(FSimShip& Ship)
 			const FFix HalfAccelStep = Ship.MaxAccel * Dt / FFix::FromInt(2);
 			const FFix BrakeSpeed = (FFix::FromInt(2) * Ship.MaxAccel * Distance + HalfAccelStep * HalfAccelStep).Sqrt() - HalfAccelStep;
 			const FFix Thrust = FFix::Max(FFix::Zero(), FFix::Min(FFix::One(), (Align - ThrustAlignMin()) * FFix::FromInt(2)));
-			TargetSpeed = FFix::Min(Ship.MaxSpeed, BrakeSpeed) * Thrust;
+			TargetSpeed = FFix::Min(MaxSpeed, BrakeSpeed) * Thrust;
 		}
 	}
 
@@ -182,10 +239,18 @@ void FSimWorld::Step(TConstArrayView<FSimCommand> Commands, uint64 TickSeed)
 	{
 		ApplyCommand(Command);
 	}
+	UpdateEquipment(); // 牽引（決定拖行與速度倍率）、誘餌計時與釋放
+	TArray<FFixVec3> Before;
+	Before.Reserve(Ships.Num());
 	for (FSimShip& Ship : Ships) // Ships 依 Id 遞增排列，迭代順序各端一致
 	{
-		Integrate(Ship);
+		Before.Add(Ship.Position);
+		if (Ship.TowedById == 0) // 被拖行的船不自行移動
+		{
+			Integrate(Ship);
+		}
 	}
+	ApplyTowing(Before);
 	ResolveCombat(); // 移動之後：以本 tick 的新位置判定射程
 	++Tick;
 }
@@ -237,6 +302,13 @@ uint64 FSimWorld::Checksum() const
 		H.Add(S.DisabledTicks);
 		H.Add(S.DisableImmuneTicks);
 		H.Add(S.ImmunityOnRecover);
+		H.Add(S.DecoyActiveTicks);
+		H.Add(S.DecoyCooldown);
+		H.Add(S.TractorTargetId);
+		H.Add(S.TractorCooldown);
+		H.Add(S.TowedById);
+		H.Add(S.SpeedMultiplier);
+		H.Add(S.TurnMultiplier);
 		H.Add(static_cast<int32>(S.Weapons.Num()));
 		for (const FSimWeaponState& W : S.Weapons)
 		{
@@ -258,7 +330,8 @@ uint64 FSimWorld::Checksum() const
 		H.Add(P.LastTargetPosition);
 		H.Add(P.HitPoints);
 		H.Add(P.TicksLeft);
-		H.Add(static_cast<int32>(P.bTorpedo ? 1 : 0));
+		H.Add(static_cast<int32>((P.bTorpedo ? 1 : 0) | (P.bLockLost ? 2 : 0) | (P.bJamChecked ? 4 : 0) | (P.bDecoyChecked ? 8 : 0)));
+		H.Add(P.Direction);
 	}
 	return H.Hash;
 }

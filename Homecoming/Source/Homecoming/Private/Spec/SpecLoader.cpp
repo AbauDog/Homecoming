@@ -130,6 +130,18 @@ namespace
 			else if (Ammo == TEXT("Unit")) { W.AmmoType = ESimAmmoType::Unit; }
 			else { Errors.Add(FString::Printf(TEXT("%s：AmmoType = %s 不是 Energy／Kinetic／Unit"), *Ctx, *Ammo)); bOk = false; }
 
+			FString Category;
+			if (!Obj.TryGetStringField(TEXT("Category"), Category)) { Errors.Add(Ctx + TEXT("：缺少 Category（Excel 武器明細「類別」）")); bOk = false; }
+			else if (Category == TEXT("DirectFire")) { W.Category = ESimWeaponCategory::DirectFire; }
+			else if (Category == TEXT("HomingMissile")) { W.Category = ESimWeaponCategory::HomingMissile; }
+			else if (Category == TEXT("AntiShipMissile")) { W.Category = ESimWeaponCategory::AntiShipMissile; }
+			else if (Category == TEXT("Torpedo")) { W.Category = ESimWeaponCategory::Torpedo; }
+			else if (Category == TEXT("PointDefense")) { W.Category = ESimWeaponCategory::PointDefense; }
+			else if (Category == TEXT("AreaControl")) { W.Category = ESimWeaponCategory::AreaControl; }
+			else if (Category == TEXT("Unit")) { W.Category = ESimWeaponCategory::Unit; }
+			else { Errors.Add(FString::Printf(TEXT("%s：未知的武器類別 Category = %s"), *Ctx, *Category)); bOk = false; }
+			bOk &= ReadFix(Obj, TEXT("HitPoints"), Ctx, W.HitPoints, Errors);
+
 			FString Effect;
 			Obj.TryGetStringField(TEXT("SpecialEffect"), Effect);
 			if (Effect.IsEmpty()) { W.Effect = ESimWeaponEffect::None; }
@@ -155,6 +167,22 @@ namespace
 			bOk &= ReadProbability(Obj, TEXT("PDHitChanceVsTorpedo"), Ctx, W.PDHitChanceVsTorpedo, Errors);
 			if (bOk)
 			{
+				// 可被點防攔截 ⇔ 導彈／魚雷，且必須有耐久（否則一發射就被當成已擊毀）
+				const bool bProjectileCategory = W.Category == ESimWeaponCategory::HomingMissile
+					|| W.Category == ESimWeaponCategory::AntiShipMissile || W.Category == ESimWeaponCategory::Torpedo;
+				if (W.bInterceptable != bProjectileCategory)
+				{
+					Errors.Add(FString::Printf(TEXT("%s：「可被點防攔截」與類別 %s 不一致（只有導彈／魚雷可被攔截）"), *Ctx, *Category));
+					bOk = false;
+				}
+				else if (W.bInterceptable && W.HitPoints.Raw <= 0)
+				{
+					Errors.Add(FString::Printf(TEXT("%s：可被點防攔截的武器「耐久」必須 > 0"), *Ctx));
+					bOk = false;
+				}
+			}
+			if (bOk)
+			{
 				W.CooldownTicks = FMath::Max(1, SimSpecUtil::SecondsToTicks(Cooldown));
 				Out.Add(W);
 			}
@@ -167,13 +195,44 @@ namespace
 		{
 			FSimEquipmentSpec E;
 			E.Id = Id;
-			FFix Delay;
+			FFix Delay, Cooldown, Duration;
 			bool bOk = ReadFix(Obj, TEXT("ShieldCapacity"), Ctx, E.ShieldCapacity, Errors);
 			bOk &= ReadFix(Obj, TEXT("ShieldRegenPerSec"), Ctx, E.ShieldRegenPerSec, Errors);
 			bOk &= ReadFix(Obj, TEXT("ShieldRegenDelaySec"), Ctx, Delay, Errors);
+			bOk &= ReadFix(Obj, TEXT("EffectValue"), Ctx, E.EffectValue, Errors);
+			bOk &= ReadFix(Obj, TEXT("EffectRange"), Ctx, E.EffectRange, Errors);
+			bOk &= ReadFix(Obj, TEXT("CooldownSec"), Ctx, Cooldown, Errors);
+			bOk &= ReadFix(Obj, TEXT("EffectDurationSec"), Ctx, Duration, Errors);
+
+			// 效果類型（Excel「效果類型」）：戰鬥用到的三種對應到模擬；其他（護盾另外處理、感應器、推進…）目前不影響戰鬥
+			FString EffectType;
+			if (!Obj.TryGetStringField(TEXT("EffectType"), EffectType)) { Errors.Add(Ctx + TEXT("：缺少 EffectType")); bOk = false; }
+			else if (EffectType == TEXT("導彈規避")) { E.Effect = ESimEquipmentEffect::Decoy; }
+			else if (EffectType == TEXT("牽引")) { E.Effect = ESimEquipmentEffect::Tractor; }
+			else if (EffectType == TEXT("電子干擾")) { E.Effect = ESimEquipmentEffect::Jammer; }
+			if (bOk)
+			{
+				const bool bProbability = E.EffectValue <= FFix::One();
+				switch (E.Effect)
+				{
+				case ESimEquipmentEffect::Decoy:
+					if (!bProbability || Duration.Raw <= 0) { Errors.Add(Ctx + TEXT("：誘餌的效果值應為 0～1 的機率、效果持續應 > 0")); bOk = false; }
+					break;
+				case ESimEquipmentEffect::Tractor:
+					if (E.EffectRange.Raw <= 0 || E.EffectValue.Raw <= 0) { Errors.Add(Ctx + TEXT("：牽引光束的效果範圍（射程）與效果值（可拖行船體體積）應 > 0")); bOk = false; }
+					break;
+				case ESimEquipmentEffect::Jammer:
+					if (E.EffectRange.Raw <= 0 || !bProbability) { Errors.Add(Ctx + TEXT("：干擾器的效果範圍（半徑）應 > 0、效果值應為 0～1 的機率")); bOk = false; }
+					break;
+				case ESimEquipmentEffect::None:
+					break;
+				}
+			}
 			if (bOk)
 			{
 				E.ShieldRegenDelayTicks = SimSpecUtil::SecondsToTicks(Delay);
+				E.CooldownTicks = SimSpecUtil::SecondsToTicks(Cooldown);
+				E.EffectDurationTicks = SimSpecUtil::SecondsToTicks(Duration);
 				Out.Add(E);
 			}
 		});
@@ -187,7 +246,10 @@ namespace
 			Errors.Add(TEXT("Constants.json 不是有效的 JSON 物件"));
 			return false;
 		}
-		return ReadFix(*Obj, TEXT("LargeShipThreshold"), TEXT("Constants.json"), Table.LargeShipThreshold, Errors);
+		bool bOk = ReadFix(*Obj, TEXT("LargeShipThreshold"), TEXT("Constants.json"), Table.LargeShipThreshold, Errors);
+		bOk &= ReadFix(*Obj, TEXT("TractorTowSpeedMultiplier"), TEXT("Constants.json"), Table.TractorTowSpeedMultiplier, Errors);
+		bOk &= ReadFix(*Obj, TEXT("TractorOverweightSpeedMultiplier"), TEXT("Constants.json"), Table.TractorOverweightSpeedMultiplier, Errors);
+		return bOk;
 	}
 
 	/** 依武器類型與配置標記決定總彈藥。 */
@@ -308,6 +370,7 @@ bool HomecomingSpec::ParseShipSpecs(const FString& JsonText, TArray<FSimShipSpec
 		bOk &= ReadFix(Obj, TEXT("Acceleration"), Ctx, Spec.MaxAccel, OutErrors);
 		bOk &= ReadFix(Obj, TEXT("TurnRateDegPerSec"), Ctx, Spec.TurnRateDegPerSec, OutErrors);
 		bOk &= ReadFix(Obj, TEXT("Space"), Ctx, Spec.Space, OutErrors);
+		bOk &= ReadFix(Obj, TEXT("HullVolume"), Ctx, Spec.HullVolume, OutErrors);
 		bOk &= ReadFix(Obj, TEXT("Armor"), Ctx, Spec.Armor, OutErrors);
 		if (bOk)
 		{

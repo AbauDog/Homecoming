@@ -176,11 +176,6 @@ HomecomingBattle::FBattleResult HomecomingBattle::RunBattle(const FSimSpecTable&
 		{
 			for (const FSimShip& S : World.GetShips())
 			{
-				const FFix Standoff = ShipStandoff.FindRef(S.Id);
-				if (S.MaxAccel.Raw <= 0 || Standoff.Raw <= 0)
-				{
-					continue; // 不能移動或沒有攻擊武器：原地不動
-				}
 				const FSimShip* Nearest = nullptr;
 				FFix NearestDist;
 				for (const FSimShip& O : World.GetShips())
@@ -190,6 +185,16 @@ HomecomingBattle::FBattleResult HomecomingBattle::RunBattle(const FSimSpecTable&
 					if (!Nearest || D < NearestDist) { Nearest = &O; NearestDist = D; }
 				}
 				if (!Nearest) { continue; }
+				// 牽引光束：充能完畢且最近的敵艦在射程內就鎖定（拖得動就拖走，拖不動就減速）
+				if (S.TractorRange.Raw > 0 && S.TractorTargetId == 0 && S.TractorCooldown == 0 && !S.IsDisabled() && NearestDist <= S.TractorRange)
+				{
+					Cmds.Add(FSimCommand::Tractor(S.Team, S.Id, Nearest->Id));
+				}
+				const FFix Standoff = ShipStandoff.FindRef(S.Id);
+				if (S.MaxAccel.Raw <= 0 || Standoff.Raw <= 0)
+				{
+					continue; // 不能移動或沒有攻擊武器：原地不動
+				}
 				if (NearestDist > Standoff)
 				{
 					Cmds.Add(FSimCommand::MoveTo(S.Team, S.Id, Nearest->Position));
@@ -224,16 +229,17 @@ HomecomingBattle::FBattleResult HomecomingBattle::RunBattle(const FSimSpecTable&
 FString HomecomingBattle::ResultsToCsv(const TArray<FBattleResult>& Results)
 {
 	FString Csv = TEXT("場次,種子,勝方,戰鬥秒數,A艘數,A剩餘艘數,A製造資源,A剩餘製造資源,A剩餘裝甲%,")
-		TEXT("B艘數,B剩餘艘數,B製造資源,B剩餘製造資源,B剩餘裝甲%,導彈發射,導彈被攔截,導彈引爆,點防射擊,校驗碼\n");
+		TEXT("B艘數,B剩餘艘數,B製造資源,B剩餘製造資源,B剩餘裝甲%,導彈發射,導彈被攔截,導彈被干擾,導彈改追誘餌,導彈引爆,點防射擊,誘餌釋放,牽引鎖定,校驗碼\n");
 	for (int32 i = 0; i < Results.Num(); ++i)
 	{
 		const FBattleResult& R = Results[i];
 		const TCHAR* Winner = R.Winner == 0 ? TEXT("A") : R.Winner == 1 ? TEXT("B") : TEXT("平手");
-		Csv += FString::Printf(TEXT("%d,%llu,%s,%.2f,%d,%d,%.0f,%.0f,%.1f,%d,%d,%.0f,%.0f,%.1f,%lld,%lld,%lld,%lld,%016llx\n"),
+		Csv += FString::Printf(TEXT("%d,%llu,%s,%.2f,%d,%d,%.0f,%.0f,%.1f,%d,%d,%.0f,%.0f,%.1f,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%016llx\n"),
 			i + 1, R.Seed, Winner, R.DurationSec,
 			R.A.Ships, R.A.Survivors, R.A.CostStart, R.A.CostRemaining, R.A.ArmorRemaining * 100.0,
 			R.B.Ships, R.B.Survivors, R.B.CostStart, R.B.CostRemaining, R.B.ArmorRemaining * 100.0,
-			R.Stats.ProjectilesLaunched, R.Stats.ProjectilesIntercepted, R.Stats.ProjectilesDetonated, R.Stats.PointDefenseShots, R.FinalChecksum);
+			R.Stats.ProjectilesLaunched, R.Stats.ProjectilesIntercepted, R.Stats.ProjectilesJammed, R.Stats.ProjectilesDecoyed,
+			R.Stats.ProjectilesDetonated, R.Stats.PointDefenseShots, R.Stats.DecoysDeployed, R.Stats.TractorLocks, R.FinalChecksum);
 	}
 	return Csv;
 }
@@ -247,8 +253,15 @@ FString HomecomingBattle::Summarize(const FBattleSetup& Setup, const TArray<FBat
 	}
 	int32 WinA = 0, WinB = 0, Draw = 0;
 	double Duration = 0, CostA = 0, CostB = 0, LeftA = 0, LeftB = 0;
+	double Launched = 0, Intercepted = 0, Jammed = 0, Decoyed = 0, Detonated = 0, TractorLocks = 0;
 	for (const FBattleResult& R : Results)
 	{
+		Launched += R.Stats.ProjectilesLaunched;
+		Intercepted += R.Stats.ProjectilesIntercepted;
+		Jammed += R.Stats.ProjectilesJammed;
+		Decoyed += R.Stats.ProjectilesDecoyed;
+		Detonated += R.Stats.ProjectilesDetonated;
+		TractorLocks += R.Stats.TractorLocks;
 		WinA += R.Winner == 0 ? 1 : 0;
 		WinB += R.Winner == 1 ? 1 : 0;
 		Draw += R.Winner == -1 ? 1 : 0;
@@ -266,6 +279,15 @@ FString HomecomingBattle::Summarize(const FBattleSetup& Setup, const TArray<FBat
 		Setup.DistanceM, Setup.bCloseToMinRange ? TEXT("最短") : TEXT("最遠"), N, WinA, 100.0 * WinA / N, WinB, 100.0 * WinB / N, Draw, 100.0 * Draw / N);
 	S += FString::Printf(TEXT("平均戰鬥 %.1f 秒；平均剩餘製造資源 A %.1f%%、B %.1f%%\n"),
 		Duration / N, CostA > 0 ? 100.0 * LeftA / CostA : 0.0, CostB > 0 ? 100.0 * LeftB / CostB : 0.0);
+	if (Launched > 0)
+	{
+		S += FString::Printf(TEXT("每場平均導彈／魚雷：發射 %.1f、被攔截 %.1f、被干擾 %.1f、改追誘餌 %.1f、引爆 %.1f\n"),
+			Launched / N, Intercepted / N, Jammed / N, Decoyed / N, Detonated / N);
+	}
+	if (TractorLocks > 0)
+	{
+		S += FString::Printf(TEXT("每場平均牽引鎖定 %.1f 次\n"), TractorLocks / N);
+	}
 	if (LostA > 0)
 	{
 		S += FString::Printf(TEXT("交換比：A 每損失 1 製造資源，摧毀 B %.2f"), LostB / LostA);

@@ -31,8 +31,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpecParseValuesTest, "Homecoming.Sim.Spec.Pars
 bool FSpecParseValuesTest::RunTest(const FString& Parameters)
 {
 	const FString Json = TEXT(R"JSON([
-		{ "Name": "A", "DisplayName": "甲", "Speed": 42, "Acceleration": 0.7, "TurnRateDegPerSec": 180, "Space": 1, "Armor": 115 },
-		{ "Name": "B", "Speed": 12.5, "Acceleration": 0, "TurnRateDegPerSec": 0, "Space": 60, "Armor": 212.5 }
+		{ "Name": "A", "DisplayName": "甲", "Speed": 42, "Acceleration": 0.7, "TurnRateDegPerSec": 180, "Space": 1, "HullVolume": 10, "Armor": 115 },
+		{ "Name": "B", "Speed": 12.5, "Acceleration": 0, "TurnRateDegPerSec": 0, "Space": 60, "HullVolume": 10, "Armor": 212.5 }
 	])JSON");
 
 	TArray<FSimShipSpec> Ships;
@@ -64,10 +64,10 @@ bool FSpecParseErrorsTest::RunTest(const FString& Parameters)
 {
 	// 五個問題：程式ID重複、缺少 Name、缺少 Speed、加速度為負、不是物件 → 必須一次全部列出
 	const FString Json = TEXT(R"JSON([
-		{ "Name": "A", "Speed": 10, "Acceleration": 1, "TurnRateDegPerSec": 10, "Space": 1, "Armor": 1 },
-		{ "Name": "A", "Speed": 10, "Acceleration": 1, "TurnRateDegPerSec": 10, "Space": 1, "Armor": 1 },
-		{ "Speed": 10, "Acceleration": 1, "TurnRateDegPerSec": 10, "Space": 1, "Armor": 1 },
-		{ "Name": "C", "Acceleration": -1, "TurnRateDegPerSec": 10, "Space": 1, "Armor": 1 },
+		{ "Name": "A", "Speed": 10, "Acceleration": 1, "TurnRateDegPerSec": 10, "Space": 1, "HullVolume": 10, "Armor": 1 },
+		{ "Name": "A", "Speed": 10, "Acceleration": 1, "TurnRateDegPerSec": 10, "Space": 1, "HullVolume": 10, "Armor": 1 },
+		{ "Speed": 10, "Acceleration": 1, "TurnRateDegPerSec": 10, "Space": 1, "HullVolume": 10, "Armor": 1 },
+		{ "Name": "C", "Acceleration": -1, "TurnRateDegPerSec": 10, "Space": 1, "HullVolume": 10, "Armor": 1 },
 		5
 	])JSON");
 
@@ -86,15 +86,21 @@ bool FSpecParseErrorsTest::RunTest(const FString& Parameters)
 
 namespace
 {
-	/** 測試用的武器 JSON 列（只填會變動的欄位，其餘給預設值）。 */
+	/**
+	 * 測試用的武器 JSON 列（只填會變動的欄位，其餘給預設值）。
+	 * 類別與耐久依參數推定：可攔截 → 追蹤導彈（耐久 1）；有特殊效果 → 範圍控制；實體且有點防命中率 → 點防；其他 → 直射。
+	 */
 	FString WeaponRow(const TCHAR* Name, const TCHAR* Ammo, double Damage, double Cooldown, bool bInterceptable, double PdMissile = 0, double PdTorpedo = 0,
 		const TCHAR* Effect = TEXT(""), double EffectSec = 0, double LargeDurationMul = 1, double ImmunitySec = 0)
 	{
-		return FString::Printf(TEXT(R"({ "Name": "%s", "AmmoType": "%s", "Damage": %g, "DamageRadius": 1, "Range": 1000, "ProjectileSpeed": 100,)")
+		const TCHAR* Category = bInterceptable ? TEXT("HomingMissile")
+			: FCString::Strlen(Effect) > 0 ? TEXT("AreaControl")
+			: (FCString::Strcmp(Ammo, TEXT("Kinetic")) == 0 && PdMissile > 0) ? TEXT("PointDefense") : TEXT("DirectFire");
+		return FString::Printf(TEXT(R"({ "Name": "%s", "Category": "%s", "HitPoints": %d, "AmmoType": "%s", "Damage": %g, "DamageRadius": 1, "Range": 1000, "ProjectileSpeed": 100,)")
 			TEXT(R"( "CooldownSec": %g, "bInterceptable": %s, "LargeShipMultiplier": 1.5, "ShieldMultiplier": 0.5, "ArmorMultiplier": 1,)")
 			TEXT(R"( "PDHitChanceVsMissile": %g, "PDHitChanceVsTorpedo": %g, "SpecialEffect": "%s", "EffectDurationSec": %g,)")
 			TEXT(R"( "LargeShipDurationMultiplier": %g, "ImmunityAfterSec": %g })"),
-			Name, Ammo, Damage, Cooldown, bInterceptable ? TEXT("true") : TEXT("false"), PdMissile, PdTorpedo, Effect, EffectSec, LargeDurationMul, ImmunitySec);
+			Name, Category, bInterceptable ? 1 : 0, Ammo, Damage, Cooldown, bInterceptable ? TEXT("true") : TEXT("false"), PdMissile, PdTorpedo, Effect, EffectSec, LargeDurationMul, ImmunitySec);
 	}
 
 	/** 測試用的配置項目 JSON。 */
@@ -110,15 +116,15 @@ namespace
 	{
 		HomecomingSpec::FSpecJsonTexts T;
 		T.Ships = TEXT(R"([
-			{ "Name": "Big", "Speed": 8, "Acceleration": 1, "TurnRateDegPerSec": 12, "Space": 72, "Armor": 1220 },
-			{ "Name": "Small", "Speed": 30, "Acceleration": 15, "TurnRateDegPerSec": 150, "Space": 4, "Armor": 312 }
+			{ "Name": "Big", "Speed": 8, "Acceleration": 1, "TurnRateDegPerSec": 12, "Space": 72, "HullVolume": 10, "Armor": 1220 },
+			{ "Name": "Small", "Speed": 30, "Acceleration": 15, "TurnRateDegPerSec": 150, "Space": 4, "HullVolume": 10, "Armor": 312 }
 		])");
 		T.Weapons = TEXT("[") + WeaponRow(TEXT("LL"), TEXT("Energy"), 2, 0.5, false, 0.4, 0.75) + TEXT(",")
 			+ WeaponRow(TEXT("LM"), TEXT("Kinetic"), 5, 4, true) + TEXT(",")
 			+ WeaponRow(TEXT("DD"), TEXT("Kinetic"), 3, 0.2, false, 0.6, 0.9) + TEXT("]");
 		T.Equipment = TEXT(R"([
-			{ "Name": "ShieldM", "ShieldCapacity": 500, "ShieldRegenPerSec": 3, "ShieldRegenDelaySec": 3 },
-			{ "Name": "CargoBay", "ShieldCapacity": 0, "ShieldRegenPerSec": 0, "ShieldRegenDelaySec": 0 }
+			{ "Name": "ShieldM", "ShieldCapacity": 500, "ShieldRegenPerSec": 3, "ShieldRegenDelaySec": 3, "EffectType": "護盾", "EffectValue": 500, "EffectRange": 0, "CooldownSec": 0, "EffectDurationSec": 0 },
+			{ "Name": "CargoBay", "ShieldCapacity": 0, "ShieldRegenPerSec": 0, "ShieldRegenDelaySec": 0, "EffectType": "貨物容量", "EffectValue": 50, "EffectRange": 0, "CooldownSec": 0, "EffectDurationSec": 0 }
 		])");
 		T.Loadouts = TEXT("[ { \"Name\": \"Big\", \"Entries\": [")
 			+ EntryRow(TEXT("Weapon"), TEXT("LL"), 2, 0) + TEXT(",")
@@ -130,7 +136,7 @@ namespace
 			+ EntryRow(TEXT("Weapon"), TEXT("LM"), 12, 0, true, true) + TEXT(",")
 			+ EntryRow(TEXT("Weapon"), TEXT("LM"), 4, 0, false, false, true)
 			+ TEXT("] } ]");
-		T.Constants = TEXT(R"({ "LargeShipThreshold": 72, "VisualScaleBaseLength": 15 })");
+		T.Constants = TEXT(R"({ "LargeShipThreshold": 72, "VisualScaleBaseLength": 15, "TractorTowSpeedMultiplier": 0.5, "TractorOverweightSpeedMultiplier": 0.5 })");
 		return T;
 	}
 }
@@ -153,6 +159,8 @@ bool FSpecCombatStatsTest::RunTest(const FString& Parameters)
 	const FSimWeaponSpec& DD = Table.Weapons[Table.FindWeaponIndex(TEXT("DD"))];
 	TestTrue(TEXT("LL 是能量武器"), LL.AmmoType == ESimAmmoType::Energy);
 	TestTrue(TEXT("LM 是實體、可被攔截"), LM.AmmoType == ESimAmmoType::Kinetic && LM.bInterceptable);
+	TestTrue(TEXT("LM 類別 = 追蹤導彈、耐久 1"), LM.Category == ESimWeaponCategory::HomingMissile && LM.HitPoints == FFix::One());
+	TestTrue(TEXT("DD 類別 = 點防"), DD.Category == ESimWeaponCategory::PointDefense);
 	TestEqual(TEXT("冷卻 0.5 秒 = 10 tick"), LL.CooldownTicks, 10);
 	TestEqual(TEXT("冷卻 4 秒 = 80 tick"), LM.CooldownTicks, 80);
 	TestEqual(TEXT("冷卻 0.2 秒 = 4 tick"), DD.CooldownTicks, 4);
@@ -213,6 +221,73 @@ bool FSpecWeaponEffectsTest::RunTest(const FString& Parameters)
 	TArray<FString> Errors2;
 	TestFalse(TEXT("未知的特殊效果 → 解析失敗"), HomecomingSpec::ParseSpecTable(T, Table, Errors2));
 	TestTrue(TEXT("錯誤訊息提到特殊效果"), Errors2.Num() > 0 && Errors2[0].Contains(TEXT("特殊效果")));
+
+	// 類別錯誤、可攔截但耐久 0 → 錯誤
+	T.Weapons = TEXT("[") + WeaponRow(TEXT("LL"), TEXT("Energy"), 2, 0.5, false).Replace(TEXT("\"DirectFire\""), TEXT("\"Laser\"")) + TEXT(",")
+		+ WeaponRow(TEXT("LM"), TEXT("Kinetic"), 5, 4, true).Replace(TEXT("\"HitPoints\": 1"), TEXT("\"HitPoints\": 0")) + TEXT(",")
+		+ WeaponRow(TEXT("DD"), TEXT("Kinetic"), 3, 0.2, true).Replace(TEXT("\"HomingMissile\""), TEXT("\"PointDefense\"")) + TEXT("]");
+	TArray<FString> Errors3;
+	TestFalse(TEXT("類別／耐久錯誤 → 解析失敗"), HomecomingSpec::ParseSpecTable(T, Table, Errors3));
+	TestEqual(TEXT("未知類別、耐久 0、可攔截與類別不一致：三個錯誤"), Errors3.Num(), 3);
+	for (const FString& E : Errors3) { AddInfo(E); }
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpecEquipmentEffectsTest, "Homecoming.Sim.Spec.ParseEquipmentEffects", SpecTestFlags)
+bool FSpecEquipmentEffectsTest::RunTest(const FString& Parameters)
+{
+	auto Row = [](const TCHAR* Name, const TCHAR* Type, double Value, double Range, double Cooldown, double Duration)
+	{
+		return FString::Printf(TEXT(R"({ "Name": "%s", "ShieldCapacity": 0, "ShieldRegenPerSec": 0, "ShieldRegenDelaySec": 0, "EffectType": "%s", "EffectValue": %g, "EffectRange": %g, "CooldownSec": %g, "EffectDurationSec": %g })"),
+			Name, Type, Value, Range, Cooldown, Duration);
+	};
+	HomecomingSpec::FSpecJsonTexts T = MakeSmallTexts();
+	T.Equipment = TEXT("[") + Row(TEXT("ShieldM"), TEXT("護盾"), 500, 0, 0, 0).Replace(TEXT("\"ShieldCapacity\": 0, \"ShieldRegenPerSec\": 0, \"ShieldRegenDelaySec\": 0"),
+		TEXT("\"ShieldCapacity\": 500, \"ShieldRegenPerSec\": 3, \"ShieldRegenDelaySec\": 3")) + TEXT(",")
+		+ Row(TEXT("CargoBay"), TEXT("貨物容量"), 50, 0, 0, 0) + TEXT(",")
+		+ Row(TEXT("Decoy"), TEXT("導彈規避"), 0.25, 0, 20, 10) + TEXT(",")
+		+ Row(TEXT("Tractor"), TEXT("牽引"), 40, 400, 10, 0) + TEXT(",")
+		+ Row(TEXT("Jammer"), TEXT("電子干擾"), 0.3, 1000, 0, 0) + TEXT("]");
+	T.Loadouts = T.Loadouts.Replace(TEXT("] }, { \"Name\": \"Small\""), *(TEXT(",") + EntryRow(TEXT("Equipment"), TEXT("Tractor"), 1, 0, true) + TEXT(",")
+		+ EntryRow(TEXT("Equipment"), TEXT("Jammer"), 1, 0) + TEXT("] }, { \"Name\": \"Small\"")));
+	FSimSpecTable Table;
+	TArray<FString> Errors;
+	const bool bOk = HomecomingSpec::ParseSpecTable(T, Table, Errors);
+	for (const FString& E : Errors) { AddError(E); }
+	if (!TestTrue(TEXT("解析成功"), bOk))
+	{
+		return false;
+	}
+	const FSimEquipmentSpec& Decoy = Table.Equipment[Table.FindEquipmentIndex(TEXT("Decoy"))];
+	const FSimEquipmentSpec& Tractor = Table.Equipment[Table.FindEquipmentIndex(TEXT("Tractor"))];
+	const FSimEquipmentSpec& Jammer = Table.Equipment[Table.FindEquipmentIndex(TEXT("Jammer"))];
+	TestTrue(TEXT("「導彈規避」→ 誘餌：0.25、冷卻 400 tick、持續 200 tick"), Decoy.Effect == ESimEquipmentEffect::Decoy
+		&& Decoy.EffectValue == FFix::FromDoubleAtLoad(0.25) && Decoy.CooldownTicks == 400 && Decoy.EffectDurationTicks == 200);
+	TestTrue(TEXT("「牽引」→ 牽引光束：射程 400、可拖行體積 40、冷卻 200 tick"), Tractor.Effect == ESimEquipmentEffect::Tractor
+		&& Tractor.EffectRange == FFix::FromInt(400) && Tractor.EffectValue == FFix::FromInt(40) && Tractor.CooldownTicks == 200);
+	TestTrue(TEXT("「電子干擾」→ 干擾器：半徑 1000、機率 0.3"), Jammer.Effect == ESimEquipmentEffect::Jammer
+		&& Jammer.EffectRange == FFix::FromInt(1000) && Jammer.EffectValue == FFix::FromDoubleAtLoad(0.3));
+	TestTrue(TEXT("其他效果類型 → None"), Table.Equipment[Table.FindEquipmentIndex(TEXT("CargoBay"))].Effect == ESimEquipmentEffect::None);
+	TestEqual(TEXT("牽引倍率 0.5"), Table.TractorTowSpeedMultiplier.Raw, FFix::FromRatio(1, 2).Raw);
+	TestEqual(TEXT("船體體積 10"), Table.FindShip(TEXT("Big"))->HullVolume.Raw, FFix::FromInt(10).Raw);
+
+	// 加入世界後，船帶有裝備效果
+	FSimWorld World;
+	World.SetSpecTable(Table);
+	const int32 Id = World.AddShip(0, FFixVec3::Zero(), *Table.FindShip(TEXT("Big")));
+	const FSimShip* Ship = World.FindShip(Id);
+	TestTrue(TEXT("Big 有牽引光束與干擾器、沒有誘餌"), Ship->TractorRange == FFix::FromInt(400) && Ship->TractorMaxHullVolume == FFix::FromInt(40)
+		&& Ship->JammerRange == FFix::FromInt(1000) && Ship->DecoyChance.Raw == 0);
+
+	// 數值不合理 → 錯誤：干擾器沒有半徑、誘餌機率 > 1、牽引沒有射程
+	T.Equipment = TEXT("[") + Row(TEXT("ShieldM"), TEXT("護盾"), 500, 0, 0, 0) + TEXT(",") + Row(TEXT("CargoBay"), TEXT("貨物容量"), 50, 0, 0, 0) + TEXT(",")
+		+ Row(TEXT("Jammer"), TEXT("電子干擾"), 0.3, 0, 0, 0) + TEXT(",") + Row(TEXT("Decoy"), TEXT("導彈規避"), 2, 0, 20, 10) + TEXT(",")
+		+ Row(TEXT("Tractor"), TEXT("牽引"), 40, 0, 10, 0) + TEXT("]");
+	T.Loadouts = MakeSmallTexts().Loadouts;
+	TArray<FString> Errors2;
+	TestFalse(TEXT("數值不合理 → 解析失敗"), HomecomingSpec::ParseSpecTable(T, Table, Errors2));
+	TestEqual(TEXT("三個錯誤"), Errors2.Num(), 3);
+	for (const FString& E : Errors2) { AddInfo(E); }
 	return true;
 }
 
@@ -292,6 +367,30 @@ bool FSpecLoadShipsJsonTest::RunTest(const FString& Parameters)
 		}
 	}
 	TestTrue(TEXT("資料中有癱瘓武器（電磁脈衝炮）"), DisableWeapons > 0);
+	int32 Torpedoes = 0, Interceptable = 0;
+	for (const FSimWeaponSpec& W : Table.Weapons)
+	{
+		Torpedoes += W.Category == ESimWeaponCategory::Torpedo ? 1 : 0;
+		if (W.bInterceptable)
+		{
+			++Interceptable;
+			TestTrue(FString::Printf(TEXT("可攔截武器 %s 有耐久"), *W.Id), W.HitPoints.Raw > 0);
+		}
+	}
+	TestTrue(TEXT("資料中有魚雷與可攔截武器"), Torpedoes > 0 && Interceptable > Torpedoes);
+	// 3.4 裝備：誘餌、牽引光束、干擾器都有對應，且數值齊全
+	for (const ESimEquipmentEffect Effect : { ESimEquipmentEffect::Decoy, ESimEquipmentEffect::Tractor, ESimEquipmentEffect::Jammer })
+	{
+		const FSimEquipmentSpec* E = Table.Equipment.FindByPredicate([Effect](const FSimEquipmentSpec& X) { return X.Effect == Effect; });
+		if (TestNotNull(FString::Printf(TEXT("資料中有效果類型 %d 的裝備"), static_cast<int32>(Effect)), E))
+		{
+			TestTrue(FString::Printf(TEXT("%s 有效果值"), *E->Id), E->EffectValue.Raw > 0);
+			TestTrue(FString::Printf(TEXT("%s 的範圍／持續時間齊全"), *E->Id),
+				Effect == ESimEquipmentEffect::Decoy ? E->EffectDurationTicks > 0 : E->EffectRange.Raw > 0);
+		}
+	}
+	TestTrue(TEXT("牽引倍率已讀取（0～1）"), Table.TractorTowSpeedMultiplier.Raw > 0 && Table.TractorTowSpeedMultiplier <= FFix::One()
+		&& Table.TractorOverweightSpeedMultiplier.Raw > 0 && Table.TractorOverweightSpeedMultiplier <= FFix::One());
 	AddInfo(FString::Printf(TEXT("武器 %d 種、裝備 %d 種；大型艦 %d 艘、有武器 %d 艘；大型艦門檻 %.0f"),
 		Table.Weapons.Num(), Table.Equipment.Num(), LargeCount, ArmedCount, Table.LargeShipThreshold.ToDoubleForDisplay()));
 

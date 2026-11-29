@@ -75,6 +75,18 @@ WEAPON_FIELDS = {
     "效果持續(秒)": ("EffectDurationSec", "num"),
     "大型艦持續倍率": ("LargeShipDurationMultiplier", "num"),
     "解除後免疫(秒)": ("ImmunityAfterSec", "num"),
+    "類別": ("Category", "category"),
+    "耐久": ("HitPoints", "num"),
+}
+# 武器明細「類別」→ 匯出值（程式依此決定武器行為；兼任點防看「點防攔截率」，與類別無關）
+WEAPON_CATEGORIES = {
+    "直射": "DirectFire",
+    "追蹤導彈": "HomingMissile",
+    "反艦導彈": "AntiShipMissile",
+    "魚雷": "Torpedo",
+    "點防": "PointDefense",
+    "範圍控制": "AreaControl",
+    "單位": "Unit",
 }
 EQUIPMENT_FIELDS = {
     "所需空間": ("Space", "num"),
@@ -84,6 +96,8 @@ EQUIPMENT_FIELDS = {
     "效果值": ("EffectValue", "num"),
     "冷卻/充能(秒)": ("CooldownSec", "num"),
     "效果說明": ("Description", "text"),
+    "效果範圍(m)": ("EffectRange", "num"),
+    "效果持續(秒)": ("EffectDurationSec", "num"),
 }
 EQUIPMENT_IGNORED = {"基準", "資源"}  # 製造資源 = 基準 × 資源，只匯出結果
 SHIELD_TABLE_LABEL = "【護盾表】"
@@ -96,6 +110,8 @@ CONSTANT_LABELS = [
     ("大型艦門檻", "LargeShipThreshold"),
     ("視覺比例－基準長度", "VisualScaleBaseLength"),
     ("視覺比例－指數", "VisualScaleExponent"),
+    ("牽引－拖行速度倍率", "TractorTowSpeedMultiplier"),
+    ("牽引－超重目標速度倍率", "TractorOverweightSpeedMultiplier"),
 ]
 VISUAL_SCALE_REFERENCE_SHIP = "Fighter"  # 視覺長度公式的分母（戰鬥機可用空間）
 HYPERSPACE_DRIVE_ID = "HyperspaceDrive"
@@ -155,8 +171,17 @@ def _ammo(value, where: str) -> str:
     raise SpecError(f"{where}：未知彈藥類型 {value!r}（需以 能量／實體 開頭，或為「單位」）")
 
 
+def _category(value, where: str) -> str:
+    t = _text(value)
+    if t in WEAPON_CATEGORIES:
+        return WEAPON_CATEGORIES[t]
+    raise SpecError(f"{where}：未知武器類別 {value!r}（需為 {'／'.join(WEAPON_CATEGORIES)}）")
+
+
 def _convert(kind: str, value, where: str):
-    return {"num": _num, "bool": _bool, "ammo": _ammo}[kind](value, where) if kind != "text" else _text(value)
+    if kind == "text":
+        return _text(value)
+    return {"num": _num, "bool": _bool, "ammo": _ammo, "category": _category}[kind](value, where)
 
 
 def _addr(ws, row: int, col: int) -> str:
@@ -250,6 +275,15 @@ def _read_items(ws, fields: dict, ignored: set, item_type: str) -> tuple[list[di
         name_to_id[name] = iid
         r += 1
     return items, name_to_id
+
+
+def _check_weapon_hit_points(weapons: list[dict]) -> None:
+    """可被點防攔截的武器必須有耐久（被點防命中幾發才擊毀）；不可攔截的不該填。"""
+    for w in weapons:
+        if w["bInterceptable"] and w["HitPoints"] <= 0:
+            raise SpecError(f"{SHEET_WEAPONS}：{w['DisplayName']} 可被點防攔截，「耐久」必須 > 0")
+        if not w["bInterceptable"] and w["HitPoints"] != 0:
+            raise SpecError(f"{SHEET_WEAPONS}：{w['DisplayName']} 不可被點防攔截，「耐久」應留空")
 
 
 def _link_cost_from_ship(ws_formula, items: list[dict], ship_name_to_id: dict, ships_ws) -> None:
@@ -363,6 +397,7 @@ def read_spec(path: str | Path) -> Spec:
     ship_name_to_id = _read_ships(ships_ws, spec)
     spec.weapons, weapon_name_to_id = _read_items(wb_v[SHEET_WEAPONS], WEAPON_FIELDS, set(), "Weapon")
     _link_cost_from_ship(wb_f[SHEET_WEAPONS], spec.weapons, ship_name_to_id, ships_ws)
+    _check_weapon_hit_points(spec.weapons)
     spec.equipment, eq_name_to_id = _read_items(wb_v[SHEET_EQUIPMENT], EQUIPMENT_FIELDS, EQUIPMENT_IGNORED, "Equipment")
     _read_shield_table(wb_v[SHEET_EQUIPMENT], spec.equipment, eq_name_to_id)
     _read_config(wb_v[SHEET_CONFIG], spec, ship_name_to_id, weapon_name_to_id, eq_name_to_id)
