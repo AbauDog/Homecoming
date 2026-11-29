@@ -8,6 +8,11 @@ public class Homecoming : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "HomecomingSim" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "Json" }); // 讀取 Data/Spec/*.json（Spec/SpecLoader）
+		PrivateDependencyModuleNames.AddRange(new string[] {
+			"Json",       // 讀取 Data/Spec/*.json（Spec/SpecLoader）
+			"InputCore",  // 按鍵（Game/HomecomingPlayerController）
+			"Slate",      // 畫面文字（Game/HomecomingHUD，Slate 文字元件含中文字型）
+			"SlateCore",
+		});
 	}
 }

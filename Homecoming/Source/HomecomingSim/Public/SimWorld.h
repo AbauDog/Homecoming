@@ -113,6 +113,31 @@ struct FSimCombatStats
 	int64 TractorLocks = 0;          // 牽引光束鎖定次數
 };
 
+/** 開火事件的種類（表現層用）。 */
+enum class ESimFireEventKind : uint8
+{
+	DirectFire,    // 直射武器打船（雷射、電磁軌炮）：立即命中
+	PointDefense,  // 點防射擊導彈／魚雷（bHit = 這一發是否命中）
+	Disable,       // 電磁脈衝炮：To = 範圍中心
+	Detonation,    // 導彈／魚雷引爆：To = 引爆點
+};
+
+/**
+ * 上一個 tick 的開火事件：只給表現層畫射線、光束用，不影響模擬、不納入校驗碼
+ * （直射武器是立即命中，沒有飛行物件，畫面要靠這份清單才知道誰打了誰）。
+ */
+struct FSimFireEvent
+{
+	ESimFireEventKind Kind = ESimFireEventKind::DirectFire;
+	int32 Team = 0;
+	int32 ShooterId = 0;
+	int32 WeaponIndex = INDEX_NONE;
+	FFixVec3 From;
+	FFixVec3 To;
+	int32 Shots = 1;
+	bool bHit = true;
+};
+
 enum class ESimCommandType : uint8
 {
 	MoveTo,
@@ -200,6 +225,8 @@ public:
 	/** 飛行中的導彈／魚雷，依 Id 遞增。 */
 	const TArray<FSimProjectile>& GetProjectiles() const { return Projectiles; }
 	const FSimCombatStats& GetCombatStats() const { return CombatStats; }
+	/** 上一個 tick 的開火事件（表現層用，見 FSimFireEvent）。 */
+	const TArray<FSimFireEvent>& GetFireEventsLastTick() const { return FireEvents; }
 
 	/** 到達判定距離：距離目標小於此值且速度夠小時，直接停在目標點。 */
 	static FFix ArriveDistance() { return FFix::FromRatio(1, 10); }
@@ -234,6 +261,7 @@ private:
 	FSimSpecTable SpecTable;
 	TArray<int32> DestroyedLastTick;
 	FSimCombatStats CombatStats;
+	TArray<FSimFireEvent> FireEvents; // 表現層用，不納入校驗碼
 	uint64 RngState = 0;   // 亂數狀態：比賽種子 → 每 tick 混入 tick 種子與 tick 編號
 	FSimRandom Random;     // 本 tick 的亂數來源（= RngState）
 };

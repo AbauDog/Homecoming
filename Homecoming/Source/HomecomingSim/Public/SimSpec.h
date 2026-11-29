@@ -41,6 +41,7 @@ enum class ESimWeaponCategory : uint8
 struct FSimWeaponSpec
 {
 	FString Id;                     // 程式ID（例：LL）
+	FString DisplayName;            // 顯示名稱（例：輕雷射LL；表現層用，不影響模擬）
 	ESimWeaponCategory Category = ESimWeaponCategory::DirectFire;
 	FFix HitPoints;                 // 耐久：導彈／魚雷被點防命中時扣除（點防傷害），≤ 0 即被擊毀；不可攔截的武器為 0
 	ESimAmmoType AmmoType = ESimAmmoType::Energy;

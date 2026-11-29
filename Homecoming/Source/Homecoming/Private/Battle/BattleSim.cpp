@@ -74,9 +74,9 @@ bool HomecomingBattle::ParseFleet(const FString& Text, const FSimSpecTable& Tabl
 	return true;
 }
 
-bool HomecomingBattle::LoadBuildCosts(const FString& SpecDir, const FSimSpecTable& Table, TMap<FString, double>& OutCosts, TArray<FString>& OutErrors)
+bool HomecomingBattle::LoadGoldenValues(const FString& SpecDir, const FSimSpecTable& Table, const TCHAR* Field, TMap<FString, double>& OutValues, TArray<FString>& OutErrors)
 {
-	OutCosts.Reset();
+	OutValues.Reset();
 	const FString Path = FPaths::Combine(SpecDir, TEXT("Golden.json"));
 	FString Text;
 	TSharedPtr<FJsonObject> Root;
@@ -91,37 +91,32 @@ bool HomecomingBattle::LoadBuildCosts(const FString& SpecDir, const FSimSpecTabl
 	for (const FSimShipSpec& Spec : Table.Ships)
 	{
 		const TSharedPtr<FJsonObject>* Ship = nullptr;
-		double Cost = 0;
-		if ((*Ships)->TryGetObjectField(Spec.Id, Ship) && (*Ship)->TryGetNumberField(TEXT("BuildCost"), Cost))
+		double Value = 0;
+		if ((*Ships)->TryGetObjectField(Spec.Id, Ship) && (*Ship)->TryGetNumberField(Field, Value))
 		{
-			OutCosts.Add(Spec.Id, Cost);
+			OutValues.Add(Spec.Id, Value);
 		}
 		else
 		{
-			OutErrors.Add(FString::Printf(TEXT("Golden.json 沒有 %s 的 BuildCost"), *Spec.Id));
+			OutErrors.Add(FString::Printf(TEXT("Golden.json 沒有 %s 的 %s"), *Spec.Id, Field));
 		}
 	}
 	return OutErrors.Num() == ErrorsBefore;
 }
 
-HomecomingBattle::FBattleResult HomecomingBattle::RunBattle(const FSimSpecTable& Table, const TMap<FString, double>& Costs, const FBattleSetup& Setup)
+bool HomecomingBattle::LoadBuildCosts(const FString& SpecDir, const FSimSpecTable& Table, TMap<FString, double>& OutCosts, TArray<FString>& OutErrors)
 {
-	FBattleResult R;
-	R.Seed = Setup.Seed;
+	return LoadGoldenValues(SpecDir, Table, TEXT("BuildCost"), OutCosts, OutErrors);
+}
 
-	FSimWorld World;
-	World.SetSpecTable(Table);
-	World.SetMatchSeed(Setup.Seed);
-
+TArray<HomecomingBattle::FPlacedShip> HomecomingBattle::PlaceFleets(FSimWorld& World, const FSimSpecTable& Table, const FBattleSetup& Setup)
+{
+	TArray<FPlacedShip> Placed;
 	// 佈陣用的亂數（遊戲層的開局設定，與模擬內的亂數分開；同一個種子得到同樣的位置）
 	FSimRandom Placement;
 	Placement.State = SimRandom::Mix64(Setup.Seed ^ 0x504C414345ull);
 
-	TMap<int32, double> ShipCost;
-	TMap<int32, FFix> ShipStandoff; // 暫定 AI：停在攻擊射程（最短或最遠）的 80%
-	FFix ArmorStart[2] = { FFix::Zero(), FFix::Zero() };
-
-	auto PlaceFleet = [&](int32 Team, const TArray<FFleetEntry>& Fleet, FSideResult& Side)
+	auto PlaceFleet = [&](int32 Team, const TArray<FFleetEntry>& Fleet)
 	{
 		const int32 Total = TotalCount(Fleet);
 		int32 Cols = 1;
@@ -143,18 +138,81 @@ HomecomingBattle::FBattleResult HomecomingBattle::RunBattle(const FSimSpecTable&
 				const FFix Y = FFix::FromRatio((K % Cols) * Setup.SpacingM * 2 - (Cols - 1) * Setup.SpacingM, 2) + FFix::FromInt(Jitter(1));
 				const FFix Z = FFix::FromRatio((K / Cols) * Setup.SpacingM * 2 - (Rows - 1) * Setup.SpacingM, 2) + FFix::FromInt(Jitter(2));
 				const FFixVec3 Pos = FFixVec3::Make(FFix::FromInt(CenterX + Jitter(0)), Y, Z);
-				const int32 Id = World.AddShip(Team, Pos, Spec, Facing);
-				const double* Cost = Costs.Find(E.ShipId);
-				ShipCost.Add(Id, Cost ? *Cost : 0.0);
-				ShipStandoff.Add(Id, AttackRange(Spec, Table, Setup.bCloseToMinRange) * FFix::FromRatio(4, 5));
-				Side.Ships += 1;
-				Side.CostStart += Cost ? *Cost : 0.0;
-				ArmorStart[Team] += Spec.Armor;
+				Placed.Add({ World.AddShip(Team, Pos, Spec, Facing), Team, E.ShipId });
 			}
 		}
 	};
-	PlaceFleet(0, Setup.FleetA, R.A);
-	PlaceFleet(1, Setup.FleetB, R.B);
+	PlaceFleet(0, Setup.FleetA);
+	PlaceFleet(1, Setup.FleetB);
+	return Placed;
+}
+
+FFix HomecomingBattle::PlaceholderStandoff(const FSimShipSpec& Spec, const FSimSpecTable& Table, bool bCloseToMinRange)
+{
+	return AttackRange(Spec, Table, bCloseToMinRange) * FFix::FromRatio(4, 5);
+}
+
+void HomecomingBattle::PlaceholderAICommands(const FSimWorld& World, const TMap<int32, FFix>& Standoff, int32 OnlyTeam, TArray<FSimCommand>& Out)
+{
+	for (const FSimShip& S : World.GetShips())
+	{
+		if (OnlyTeam >= 0 && S.Team != OnlyTeam)
+		{
+			continue;
+		}
+		const FSimShip* Nearest = nullptr;
+		FFix NearestDist;
+		for (const FSimShip& O : World.GetShips())
+		{
+			if (O.Team == S.Team) { continue; }
+			const FFix D = (O.Position - S.Position).Length();
+			if (!Nearest || D < NearestDist) { Nearest = &O; NearestDist = D; }
+		}
+		if (!Nearest) { continue; }
+		// 牽引光束：充能完畢且最近的敵艦在射程內就鎖定（拖得動就拖走，拖不動就減速）
+		if (S.TractorRange.Raw > 0 && S.TractorTargetId == 0 && S.TractorCooldown == 0 && !S.IsDisabled() && NearestDist <= S.TractorRange)
+		{
+			Out.Add(FSimCommand::Tractor(S.Team, S.Id, Nearest->Id));
+		}
+		const FFix Stop = Standoff.FindRef(S.Id);
+		if (S.MaxAccel.Raw <= 0 || Stop.Raw <= 0)
+		{
+			continue; // 不能移動或沒有攻擊武器：原地不動
+		}
+		if (NearestDist > Stop)
+		{
+			Out.Add(FSimCommand::MoveTo(S.Team, S.Id, Nearest->Position));
+		}
+		else if (S.bHasMoveTarget)
+		{
+			Out.Add(FSimCommand::Stop(S.Team, S.Id));
+		}
+	}
+}
+
+HomecomingBattle::FBattleResult HomecomingBattle::RunBattle(const FSimSpecTable& Table, const TMap<FString, double>& Costs, const FBattleSetup& Setup)
+{
+	FBattleResult R;
+	R.Seed = Setup.Seed;
+
+	FSimWorld World;
+	World.SetSpecTable(Table);
+	World.SetMatchSeed(Setup.Seed);
+
+	TMap<int32, double> ShipCost;
+	TMap<int32, FFix> ShipStandoff; // 暫定 AI：停在攻擊射程（最短或最遠）的 80%
+	FFix ArmorStart[2] = { FFix::Zero(), FFix::Zero() };
+	for (const FPlacedShip& P : PlaceFleets(World, Table, Setup))
+	{
+		const FSimShipSpec& Spec = *Table.FindShip(P.ShipId);
+		const double* Cost = Costs.Find(P.ShipId);
+		ShipCost.Add(P.Id, Cost ? *Cost : 0.0);
+		ShipStandoff.Add(P.Id, PlaceholderStandoff(Spec, Table, Setup.bCloseToMinRange));
+		FSideResult& Side = P.Team == 0 ? R.A : R.B;
+		Side.Ships += 1;
+		Side.CostStart += Cost ? *Cost : 0.0;
+		ArmorStart[P.Team] += Spec.Armor;
+	}
 
 	auto CountAlive = [&World](int32 Team)
 	{
@@ -174,36 +232,7 @@ HomecomingBattle::FBattleResult HomecomingBattle::RunBattle(const FSimSpecTable&
 		Cmds.Reset();
 		if (t % 10 == 0) // 暫定戰術 AI：每 0.5 秒
 		{
-			for (const FSimShip& S : World.GetShips())
-			{
-				const FSimShip* Nearest = nullptr;
-				FFix NearestDist;
-				for (const FSimShip& O : World.GetShips())
-				{
-					if (O.Team == S.Team) { continue; }
-					const FFix D = (O.Position - S.Position).Length();
-					if (!Nearest || D < NearestDist) { Nearest = &O; NearestDist = D; }
-				}
-				if (!Nearest) { continue; }
-				// 牽引光束：充能完畢且最近的敵艦在射程內就鎖定（拖得動就拖走，拖不動就減速）
-				if (S.TractorRange.Raw > 0 && S.TractorTargetId == 0 && S.TractorCooldown == 0 && !S.IsDisabled() && NearestDist <= S.TractorRange)
-				{
-					Cmds.Add(FSimCommand::Tractor(S.Team, S.Id, Nearest->Id));
-				}
-				const FFix Standoff = ShipStandoff.FindRef(S.Id);
-				if (S.MaxAccel.Raw <= 0 || Standoff.Raw <= 0)
-				{
-					continue; // 不能移動或沒有攻擊武器：原地不動
-				}
-				if (NearestDist > Standoff)
-				{
-					Cmds.Add(FSimCommand::MoveTo(S.Team, S.Id, Nearest->Position));
-				}
-				else if (S.bHasMoveTarget)
-				{
-					Cmds.Add(FSimCommand::Stop(S.Team, S.Id));
-				}
-			}
+			PlaceholderAICommands(World, ShipStandoff, -1, Cmds);
 		}
 		World.Step(Cmds, SimRandom::Mix64(Setup.Seed ^ static_cast<uint64>(t)));
 	}

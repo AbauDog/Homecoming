@@ -56,8 +56,34 @@ namespace HomecomingBattle
 	/** 解析艦隊字串「Destroyer:2,Escort:4」（也接受 + 或 ; 分隔）；船艦必須存在於規格表。 */
 	HOMECOMING_API bool ParseFleet(const FString& Text, const FSimSpecTable& Table, TArray<FFleetEntry>& Out, FString& OutError);
 
+	/** 讀取 Golden.json 每艘船的某個欄位（例：BuildCost、VisualLength）：程式ID → 數值；規格表的每艘船都必須有。 */
+	HOMECOMING_API bool LoadGoldenValues(const FString& SpecDir, const FSimSpecTable& Table, const TCHAR* Field, TMap<FString, double>& OutValues, TArray<FString>& OutErrors);
+
 	/** 讀取 Golden.json 的 BuildCost（匯出工具算出、已與 Excel 比對）：程式ID → 製造資源；規格表的每艘船都必須有。 */
 	HOMECOMING_API bool LoadBuildCosts(const FString& SpecDir, const FSimSpecTable& Table, TMap<FString, double>& OutCosts, TArray<FString>& OutErrors);
+
+	/** 佈陣後的一艘船。 */
+	struct FPlacedShip
+	{
+		int32 Id = 0;      // 模擬中的船艦 Id
+		int32 Team = 0;    // 0 = A、1 = B
+		FString ShipId;    // 程式ID
+	};
+
+	/**
+	 * 依設定把兩隊排成方陣加入世界（A 在 x = 0 朝 +X、B 在 x = DistanceM 朝 −X；每艘依種子隨機偏移）。
+	 * World 必須已 SetSpecTable。批次模擬器與畫面版（第 4 步）共用，同設定同種子的位置完全相同。
+	 */
+	HOMECOMING_API TArray<FPlacedShip> PlaceFleets(FSimWorld& World, const FSimSpecTable& Table, const FBattleSetup& Setup);
+
+	/** 暫定 AI 的停止距離：攻擊武器中最短（bCloseToMinRange）或最遠射程的 80%；0 = 沒有攻擊武器（不移動）。 */
+	HOMECOMING_API FFix PlaceholderStandoff(const FSimShipSpec& Spec, const FSimSpecTable& Table, bool bCloseToMinRange);
+
+	/**
+	 * 暫定戰術 AI（正式 AI 在第 5 步）：朝最近的敵艦前進、進入停止距離就停下；牽引光束可用時鎖定射程內最近的敵艦。
+	 * OnlyTeam = 只替這一隊下指令（−1 = 兩隊都下）。Standoff = 船艦 Id → 停止距離。
+	 */
+	HOMECOMING_API void PlaceholderAICommands(const FSimWorld& World, const TMap<int32, FFix>& Standoff, int32 OnlyTeam, TArray<FSimCommand>& Out);
 
 	/** 跑一場。 */
 	HOMECOMING_API FBattleResult RunBattle(const FSimSpecTable& Table, const TMap<FString, double>& Costs, const FBattleSetup& Setup);

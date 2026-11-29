@@ -86,7 +86,9 @@ int32 FSimWorld::FirePointDefense(const FSimShip& Ship, int32 Slot, const FSimWe
 		}
 		const FFix Chance = Best->bTorpedo ? Spec.PDHitChanceVsTorpedo : Spec.PDHitChanceVsMissile;
 		const uint64 Key = SimRandom::MakeKey(SimCombat::RandomPurposePointDefense, Ship.Id, Slot * 65536 + Fired);
-		if (Random.Chance(Key, Chance))
+		const bool bHit = Random.Chance(Key, Chance);
+		FireEvents.Add({ ESimFireEventKind::PointDefense, Ship.Team, Ship.Id, Ship.Weapons[Slot].WeaponIndex, Ship.Position, Best->Position, 1, bHit });
+		if (bHit)
 		{
 			Best->HitPoints -= Spec.Damage; // 命中後累積傷害 ≥ 耐久才擊毀
 			if (Best->HitPoints.Raw <= 0)
@@ -116,6 +118,7 @@ void FSimWorld::ResolveCombat()
 	TArray<FBlast> Blasts;
 	TArray<FBlast> Disables; // 癱瘓（電磁脈衝）的中心點：目標位置
 	TArray<FSimProjectile> Launched;
+	FireEvents.Reset();
 
 	// 1) 所有船同時選目標、開火（依 Id 順序產生清單，但先不套用對船的傷害：Id 小的船沒有先手優勢）
 	for (FSimShip& Ship : Ships)
@@ -179,11 +182,13 @@ void FSimWorld::ResolveCombat()
 				if (SimCombat::IsDisableWeapon(Spec))
 				{
 					Disables.Add({ Target->Position, W.WeaponIndex }); // 一次齊射只產生一次範圍效果
+					FireEvents.Add({ ESimFireEventKind::Disable, Ship.Team, Ship.Id, W.WeaponIndex, Ship.Position, Target->Position, 1, true });
 					Fired = MaxShots;
 				}
 				else if (SimCombat::IsDirectFireAntiShip(Spec))
 				{
 					Hits.Add({ Target->Id, W.WeaponIndex, MaxShots });
+					FireEvents.Add({ ESimFireEventKind::DirectFire, Ship.Team, Ship.Id, W.WeaponIndex, Ship.Position, Target->Position, MaxShots, true });
 					Fired = MaxShots;
 				}
 				else if (SimCombat::IsLauncher(Spec))
@@ -274,6 +279,7 @@ void FSimWorld::ResolveCombat()
 		if (Dist <= Step)
 		{
 			Blasts.Add({ P.LastTargetPosition, P.WeaponIndex });
+			FireEvents.Add({ ESimFireEventKind::Detonation, P.Team, P.OwnerShipId, P.WeaponIndex, P.LastTargetPosition, P.LastTargetPosition, 1, true });
 			P.TicksLeft = 0;
 			++CombatStats.ProjectilesDetonated;
 			continue;

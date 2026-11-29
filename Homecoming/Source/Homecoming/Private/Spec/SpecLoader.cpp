@@ -122,6 +122,10 @@ namespace
 		{
 			FSimWeaponSpec W;
 			W.Id = Id;
+			if (!Obj.TryGetStringField(TEXT("DisplayName"), W.DisplayName) || W.DisplayName.IsEmpty())
+			{
+				W.DisplayName = Id; // 顯示名稱可省略（測試資料）
+			}
 			bool bOk = true;
 			FString Ammo;
 			if (!Obj.TryGetStringField(TEXT("AmmoType"), Ammo)) { Errors.Add(Ctx + TEXT("：缺少 AmmoType")); bOk = false; }

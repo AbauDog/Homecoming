@@ -1,9 +1,9 @@
 {
-  "SourceSha256": "5b1f1c5c7d76b3f8619b0eeb6463240020f00083830f3dcd1ded7297021b9fcc",
+  "SourceSha256": "77ec9426dcc9f60f1d9fdd8a24e614ff2dbd7277b40385f5bf454adf0cdbd4c5",
   "ExporterVersion": 1,
   "Ships": {
     "Scout": {
-      "BuildCost": 9540,
+      "BuildCost": 19200,
       "VisualLength": 6,
       "ShieldMax": 100,
       "ShieldRegenPerSec": 1,
@@ -12,7 +12,7 @@
       "RemainingSpaceFull": 0.0
     },
     "Fighter": {
-      "BuildCost": 58150,
+      "BuildCost": 133030,
       "VisualLength": 15,
       "ShieldMax": 100,
       "ShieldRegenPerSec": 1,
@@ -21,7 +21,7 @@
       "RemainingSpaceFull": 3.0
     },
     "Bomber": {
-      "BuildCost": 306370,
+      "BuildCost": 509890,
       "VisualLength": 32,
       "ShieldMax": 200,
       "ShieldRegenPerSec": 2,
@@ -30,7 +30,7 @@
       "RemainingSpaceFull": 10.0
     },
     "Escort": {
-      "BuildCost": 454378,
+      "BuildCost": 993514,
       "VisualLength": 53,
       "ShieldMax": 500,
       "ShieldRegenPerSec": 3,
@@ -39,7 +39,7 @@
       "RemainingSpaceFull": 24.0
     },
     "Destroyer": {
-      "BuildCost": 2043850,
+      "BuildCost": 3976330,
       "VisualLength": 113,
       "ShieldMax": 1000,
       "ShieldRegenPerSec": 6,
@@ -48,7 +48,7 @@
       "RemainingSpaceFull": 66.0
     },
     "Cruiser": {
-      "BuildCost": 7749800,
+      "BuildCost": 17351000,
       "VisualLength": 240,
       "ShieldMax": 1500,
       "ShieldRegenPerSec": 6,
@@ -57,7 +57,7 @@
       "RemainingSpaceFull": 181.9
     },
     "Capital": {
-      "BuildCost": 21126000,
+      "BuildCost": 43705200,
       "VisualLength": 350,
       "ShieldMax": 3000,
       "ShieldRegenPerSec": 12,
@@ -66,7 +66,7 @@
       "RemainingSpaceFull": 329.8
     },
     "Carrier": {
-      "BuildCost": 31621600,
+      "BuildCost": 93829600,
       "VisualLength": 695,
       "ShieldMax": 6000,
       "ShieldRegenPerSec": 24,
@@ -75,7 +75,7 @@
       "RemainingSpaceFull": 901.2
     },
     "Command": {
-      "BuildCost": 297150,
+      "BuildCost": 873150,
       "VisualLength": 70,
       "ShieldMax": 500,
       "ShieldRegenPerSec": 3,
@@ -84,7 +84,7 @@
       "RemainingSpaceFull": 36.0
     },
     "Research": {
-      "BuildCost": 458600,
+      "BuildCost": 1373800,
       "VisualLength": 279,
       "ShieldMax": 100,
       "ShieldRegenPerSec": 1,
@@ -93,7 +93,7 @@
       "RemainingSpaceFull": 259.9
     },
     "Mothership": {
-      "BuildCost": 116164800,
+      "BuildCost": 344644800,
       "VisualLength": 1321,
       "ShieldMax": 18000,
       "ShieldRegenPerSec": 72,
@@ -102,7 +102,7 @@
       "RemainingSpaceFull": 2244.0
     },
     "Salvager": {
-      "BuildCost": 56450,
+      "BuildCost": 164450,
       "VisualLength": 43,
       "ShieldMax": 0,
       "ShieldRegenPerSec": 0,
@@ -111,7 +111,7 @@
       "RemainingSpaceFull": 18.0
     },
     "RepairShip": {
-      "BuildCost": 1010700,
+      "BuildCost": 3026700,
       "VisualLength": 264,
       "ShieldMax": 0,
       "ShieldRegenPerSec": 0,
@@ -120,7 +120,7 @@
       "RemainingSpaceFull": 239.9
     },
     "SupplyShip": {
-      "BuildCost": 322250,
+      "BuildCost": 958250,
       "VisualLength": 271,
       "ShieldMax": 0,
       "ShieldRegenPerSec": 0,
@@ -129,7 +129,7 @@
       "RemainingSpaceFull": 229.6
     },
     "SurveyShip": {
-      "BuildCost": 355700,
+      "BuildCost": 1059700,
       "VisualLength": 122,
       "ShieldMax": 500,
       "ShieldRegenPerSec": 3,
