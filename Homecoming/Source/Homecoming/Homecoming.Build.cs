@@ -8,5 +8,6 @@ public class Homecoming : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "HomecomingSim" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Json" }); // 讀取 Data/Spec/*.json（Spec/SpecLoader）
 	}
 }

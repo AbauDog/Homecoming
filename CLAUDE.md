@@ -35,7 +35,11 @@
   - 狀態只能透過 `FSimCommand` 改變；每 tick 有 `Checksum()`。
 - 模組 `Homecoming`：遊戲與表現層（含 `Public/Spec/SpecRowTypes.h`，對應匯出的 JSON）。
 - 編譯＋測試（不需要顯示卡）：`Homecoming\RunSimTests.ps1`；只跑測試加 `-NoBuild`。
-- `Homecoming.Sim.Determinism.GoldenChecksum` 的標準答案 `0xcebd0cfcecbb4e37`：**新電腦必須通過**（跨電腦確定性）。只有刻意修改模擬規則或測試腳本時才能更新，並在提交說明註明原因。
+- `Homecoming.Sim.Determinism.GoldenChecksum` 的標準答案 `0xe60b046f91479b42`（2026-11-29 加入轉向率限制、種子亂數、戰鬥（直射、導彈、點防）時更新；舊值 `0xcebd0cfcecbb4e37`）：**新電腦必須通過**（跨電腦確定性）。只有刻意修改模擬規則或測試腳本時才能更新，並在提交說明註明原因；在一台電腦更新後，另一台 pull 下來也要跑出相同的值。
+- 模擬中的角度一律用 `SimAngle.h`（定點數泰勒級數），**禁止 `std::sin`／`FMath::Sin` 等浮點三角函數**。
+- 模擬中的亂數一律用 `World.GetRandom()`（`SimRandom.h`），以 `SimRandom::MakeKey(用途, 船艦Id, 第幾次)` 取值；種子只來自指令流（比賽種子＋每 tick 種子）。
+- 戰鬥規則集中在 `SimCombat.h`：護盾只擋能量武器；實體武器直接打裝甲；**裝甲輔助減免 `ArmorAssistReduction` 目前固定 0（保留位置）**，選定機制時只改這裡。所有船同時開火、之後才套用傷害與移除擊毀的船（Id 小的沒有先手優勢）。
+- 指令緩衝與推進用 `SimLockstep.h`：`FSimCommandScheduler`（主機排序、輸入延遲 2 tick）、`FSimLockstepRunner`（各端收到指令包才推進）。
 
 ## Git
 
