@@ -13,6 +13,7 @@ public class Homecoming : ModuleRules
 			"InputCore",  // 按鍵（Game/HomecomingPlayerController）
 			"Slate",      // 畫面文字（Game/HomecomingHUD，Slate 文字元件含中文字型）
 			"SlateCore",
+			"ProceduralMeshComponent", // 暫代模型（Art/ShipMeshBuilder：依外觀資料組成的船與砲塔）
 		});
 	}
 }

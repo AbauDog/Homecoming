@@ -9,10 +9,15 @@
 #include "GameFramework/Actor.h"
 #include "SimLockstep.h"
 #include "Battle/BattleSim.h"
+#include "Art/ShipArt.h"
+#include "Art/ShipMeshBuilder.h"
 #include "HomecomingBattleActor.generated.h"
 
 class UStaticMesh;
 class UStaticMeshComponent;
+class UPrimitiveComponent;
+class UProceduralMeshComponent;
+class UMaterialInterface;
 
 /** 移動時的陣型（GDD §5.3；G 鍵循環切換）。陣型朝向 = 移動方向（水平）。 */
 enum class EHomecomingFormation : uint8
@@ -123,30 +128,33 @@ public:
 
 private:
 	/**
-	 * 雷射砲台（純表現）：砲座 + 砲管。位置在船殼上（船的座標系：X = 船頭、Z = 上），
-	 * 開火時砲管轉向目標、光束從砲口射出；閒置一段時間後轉回船頭方向。
+	 * 砲塔（純表現；外形依「模組化艦船架構.xlsx」武器外觀）。位置在船殼上（船的座標系：X = 船頭、Z = 上）。
+	 * 球形砲塔：一半嵌入船身，開火時球轉向目標、光束從射擊孔射出；長錐砲塔（電磁軌炮、電磁脈衝）：整支轉向目標，
+	 * 電磁軌炮開火時向後座再復原。閒置一段時間後轉回船頭方向。
 	 */
 	struct FTurret
 	{
-		TObjectPtr<UStaticMeshComponent> Base;
-		TObjectPtr<UStaticMeshComponent> Barrel;
+		EHardpointKind Kind = EHardpointKind::Ball;
+		TObjectPtr<UPrimitiveComponent> Body;      // 球（引擎內建球體）或長錐（程序網格）
+		TArray<TObjectPtr<UStaticMeshComponent>> Holes; // 球上的射擊孔
 		int32 WeaponIndex = INDEX_NONE;
-		FVector LocalPos = FVector::ZeroVector;    // 船殼表面上的位置（公分，船的座標系，不含縮放）
+		FVector LocalPos = FVector::ZeroVector;    // 船殼表面上的位置（公分，船的座標系，已含顯示倍率）
 		FVector LocalNormal = FVector::UpVector;   // 船殼表面的朝外方向
-		float BaseDiameter = 100.f;                // 公分
-		float BaseHeight = 50.f;
-		float BarrelLength = 150.f;
-		float BarrelWidth = 25.f;
+		float Size = 100.f;                        // 球：直徑；錐：長度（公分）
+		float Radius = 20.f;                       // 錐：底面半徑
+		float Embed = 0.5f;                        // 球：嵌入船身的比例
+		float RecoilStart = -100.f;                // 後座力開始的特效時鐘（電磁軌炮）
 		FVector AimPoint = FVector::ZeroVector;    // 最近一次開火的目標位置
 		float AimUntil = -1.f;                     // 特效時鐘：這之前持續瞄準 AimPoint
-		bool bSnapAim = false;                     // 剛開火：砲管立刻對準
-		FVector CurrentDir = FVector::ForwardVector; // 目前砲管方向（世界座標）
-		FVector Muzzle = FVector::ZeroVector;      // 目前砲口位置（世界座標）
+		bool bSnapAim = false;                     // 剛開火：立刻對準
+		FVector CurrentDir = FVector::ForwardVector; // 目前射擊方向（世界座標）
+		FVector Muzzle = FVector::ZeroVector;      // 目前射擊孔／砲口位置（世界座標）
 	};
 
 	struct FShipVisual
 	{
-		TObjectPtr<UStaticMeshComponent> Mesh;
+		TObjectPtr<USceneComponent> Mesh;          // 暫代模型（程序網格）；沒有外觀資料時為圓錐
+		FQuat MeshRotOffset = FQuat::Identity;     // 圓錐要轉成尖端朝船頭
 		FVector PrevPos = FVector::ZeroVector;
 		FVector CurrPos = FVector::ZeroVector;
 		FQuat PrevRot = FQuat::Identity;
@@ -185,10 +193,14 @@ private:
 	int32 ForcedHoverShipId = 0;  // 命令列 -HoverShip=（截圖驗證用）
 	bool bShowAllRanges = false;  // 命令列 -ShowRanges 開局即顯示
 
-	/** 依配置在船殼上建立雷射砲台（每組最多約 √門數 座代表，最多 6 座）。 */
-	void CreateTurrets(FShipVisual& V, const FSimShipSpec& Spec, double LengthCm);
-	/** 每畫面更新砲台位置與砲管方向；回傳值無。 */
+	/** 依暫代模型的武器位置建立砲塔（座數依外觀 Excel「砲塔換算」）。 */
+	void CreateTurrets(FShipVisual& V, const FShipModel& Model);
+	/** 每畫面更新砲塔位置與射擊方向。 */
 	void UpdateTurrets(FShipVisual& V, const FVector& ShipPos, const FQuat& ShipRot, float DeltaSeconds);
+	/** 依外觀資料建立船的暫代模型（同艦種共用快取）；回傳 nullptr = 沒有外觀資料（改用圓錐）。 */
+	UProceduralMeshComponent* CreateShipModel(const FString& ShipId, const FSimShipSpec& Spec, int32 Team, const FShipModel*& OutModel);
+	UStaticMeshComponent* MakeMeshPart(UStaticMesh* Mesh, UMaterialInterface* Material);
+	void DestroyShipVisual(FShipVisual& V);
 
 	bool SetupBattle();
 	void StepOneTick();
@@ -283,7 +295,14 @@ private:
 	TArray<FBeamFx> BeamFx;
 	TArray<FBurstFx> BurstFx;
 
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> ShipMeshes; // 讓 GC 知道這些元件被使用
+	UPROPERTY() TArray<TObjectPtr<USceneComponent>> ShipMeshes; // 讓 GC 知道這些元件被使用（船、砲塔、射擊孔）
+	FShipArtTable Art;                     // 外觀資料（Data/Art/ShipArt.json）
+	bool bHasArt = false;
+	TMap<FString, FShipModel> ModelCache;  // 艦種 → 暫代模型
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> DarkMaterial;    // 發射孔、射擊孔
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HatchMaterial;   // 光幕式進出口
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GlowMaterial;    // 引擎噴口
+	UPROPERTY() TObjectPtr<UStaticMesh> SphereMesh;
 	UPROPERTY() TObjectPtr<class ULineBatchComponent> EffectLines;    // 煙跡、尾焰、光束、圓環（每畫面清除重畫）
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> ProjectileMeshes; // 依隊伍
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> LockLostMesh;             // 被干擾失去鎖定的導彈（灰色）

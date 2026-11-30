@@ -45,11 +45,23 @@ void AHomecomingPlayerController::FocusBattleCenter()
 	{
 		float DistanceM = Battle->GetSetup().DistanceM * 1.4f; // 視距 ≈ 兩隊距離 × 1.4；命令列 -CamDistance=公尺 可指定（截圖驗證用）
 		FParse::Value(FCommandLine::Get(), TEXT("CamDistance="), DistanceM);
-		Cam->SetFocus(Battle->GetBattleCenter(), DistanceM * 100.f);
+		// -CamFocusShip=船艦Id：開局對準某艘船（檢查外觀用）
+		int32 FocusShip = 0;
+		FVector Focus = Battle->GetBattleCenter();
+		if (!bFocusedOnce && FParse::Value(FCommandLine::Get(), TEXT("CamFocusShip="), FocusShip))
+		{
+			Battle->GetShipRenderPos(FocusShip, Focus);
+		}
+		Cam->SetFocus(Focus, DistanceM * 100.f);
 		float PitchDeg = 0.f; // -CamPitch=度（例：-89 = 正上方往下看；截圖驗證用）
 		if (!bFocusedOnce && FParse::Value(FCommandLine::Get(), TEXT("CamPitch="), PitchDeg))
 		{
 			Cam->Orbit(0.f, PitchDeg - Cam->GetPitch());
+		}
+		float YawDeg = 0.f; // -CamYaw=度（截圖驗證用）
+		if (!bFocusedOnce && FParse::Value(FCommandLine::Get(), TEXT("CamYaw="), YawDeg))
+		{
+			Cam->Orbit(YawDeg, 0.f);
 		}
 	}
 }

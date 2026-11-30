@@ -1,0 +1,923 @@
+{
+  "SourceSha256": "38020461023d4918d46e314bee58cee5b9770039f2b9216a007bcf4c406414eb",
+  "ExporterVersion": 1,
+  "Ships": [
+    {
+      "Id": "Scout",
+      "Faction": "Player",
+      "Skeleton": "Needle",
+      "Length": 6.0,
+      "AssembledLength": 6.0,
+      "Width": 2.0,
+      "Height": 2.0,
+      "Bow": "P_SC_Bow_Needle",
+      "BowLength": 3.0,
+      "Engine": "P_SC_Eng",
+      "EngineLength": 1.0,
+      "Segment": "P_SC_Body",
+      "SegmentLength": 2.0,
+      "SegmentCount": 1,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "Fighter",
+      "Faction": "Player",
+      "Skeleton": "Arrow",
+      "Length": 15.0,
+      "AssembledLength": 15.0,
+      "Width": 5.0,
+      "Height": 5.0,
+      "Bow": "P_SC_Bow_Arrow",
+      "BowLength": 5.0,
+      "Engine": "P_SC_Eng",
+      "EngineLength": 1.0,
+      "Segment": "P_SC_Body",
+      "SegmentLength": 3.0,
+      "SegmentCount": 3,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "Bomber",
+      "Faction": "Player",
+      "Skeleton": "WideBomber",
+      "Length": 32.0,
+      "AssembledLength": 32.0,
+      "Width": 11.0,
+      "Height": 11.0,
+      "Bow": "P_SC_Bow_Wide",
+      "BowLength": 6.0,
+      "Engine": "P_SC_Eng_Twin",
+      "EngineLength": 2.0,
+      "Segment": "P_SC_Body_Wide",
+      "SegmentLength": 4.0,
+      "SegmentCount": 6,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "Escort",
+      "Faction": "Player",
+      "Skeleton": "Box",
+      "Length": 53.0,
+      "AssembledLength": 53.0,
+      "Width": 18.0,
+      "Height": 18.0,
+      "Bow": "P_Bow_Round",
+      "BowLength": 10.0,
+      "Engine": "P_Eng_S",
+      "EngineLength": 10.0,
+      "Segment": "P_Hull_S",
+      "SegmentLength": 11.0,
+      "SegmentCount": 3,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "Destroyer",
+      "Faction": "Player",
+      "Skeleton": "Wedge",
+      "Length": 113.0,
+      "AssembledLength": 114.0,
+      "Width": 57.0,
+      "Height": 38.0,
+      "Bow": "P_Bow_Wedge",
+      "BowLength": 15.0,
+      "Engine": "P_Eng_M",
+      "EngineLength": 15.0,
+      "Segment": "P_Hull_M",
+      "SegmentLength": 21.0,
+      "SegmentCount": 4,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "Cruiser",
+      "Faction": "Player",
+      "Skeleton": "Broadside",
+      "Length": 240.0,
+      "AssembledLength": 240.0,
+      "Width": 80.0,
+      "Height": 80.0,
+      "Bow": "P_Bow_Wedge",
+      "BowLength": 15.0,
+      "Engine": "P_Eng_L",
+      "EngineLength": 20.0,
+      "Segment": "P_Hull_L",
+      "SegmentLength": 41.0,
+      "SegmentCount": 5,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "Capital",
+      "Faction": "Player",
+      "Skeleton": "Heavy",
+      "Length": 350.0,
+      "AssembledLength": 364.0,
+      "Width": 121.0,
+      "Height": 121.0,
+      "Bow": "P_Bow_Gun",
+      "BowLength": 40.0,
+      "Engine": "P_Eng_L",
+      "EngineLength": 20.0,
+      "Segment": "P_Hull_Armor",
+      "SegmentLength": 38.0,
+      "SegmentCount": 8,
+      "Build": "分段建造＋外部組裝",
+      "Description": ""
+    },
+    {
+      "Id": "Carrier",
+      "Faction": "Player",
+      "Skeleton": "Hangar",
+      "Length": 695.0,
+      "AssembledLength": 702.0,
+      "Width": 234.0,
+      "Height": 160.0,
+      "Bow": "P_Bow_Round",
+      "BowLength": 10.0,
+      "Engine": "P_Eng_L",
+      "EngineLength": 20.0,
+      "Segment": "P_Hull_Hangar",
+      "SegmentLength": 48.0,
+      "SegmentCount": 14,
+      "Build": "分段建造＋外部組裝",
+      "Description": ""
+    },
+    {
+      "Id": "Command",
+      "Faction": "Player",
+      "Skeleton": "CommandArray",
+      "Length": 70.0,
+      "AssembledLength": 70.0,
+      "Width": 23.0,
+      "Height": 23.0,
+      "Bow": "P_Bow_Round",
+      "BowLength": 10.0,
+      "Engine": "P_Eng_S",
+      "EngineLength": 10.0,
+      "Segment": "P_Hull_S",
+      "SegmentLength": 10.0,
+      "SegmentCount": 5,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "Research",
+      "Faction": "Player",
+      "Skeleton": "Ring",
+      "Length": 279.0,
+      "AssembledLength": 285.0,
+      "Width": 95.0,
+      "Height": 95.0,
+      "Bow": "P_Bow_Round",
+      "BowLength": 10.0,
+      "Engine": "P_Eng_M",
+      "EngineLength": 15.0,
+      "Segment": "P_Hull_M",
+      "SegmentLength": 20.0,
+      "SegmentCount": 13,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "Mothership",
+      "Faction": "Player",
+      "Skeleton": "Hero",
+      "Length": 1321.0,
+      "AssembledLength": 1321.0,
+      "Width": 440.0,
+      "Height": 440.0,
+      "Bow": "",
+      "BowLength": 0.0,
+      "Engine": "",
+      "EngineLength": 0.0,
+      "Segment": "",
+      "SegmentLength": 0.0,
+      "SegmentCount": 0,
+      "Build": "—",
+      "Description": ""
+    },
+    {
+      "Id": "Salvager",
+      "Faction": "Player",
+      "Skeleton": "Claw",
+      "Length": 43.0,
+      "AssembledLength": 45.0,
+      "Width": 15.0,
+      "Height": 15.0,
+      "Bow": "P_Nat_SalvageClaw",
+      "BowLength": 15.0,
+      "Engine": "P_Eng_S",
+      "EngineLength": 10.0,
+      "Segment": "P_Hull_S",
+      "SegmentLength": 10.0,
+      "SegmentCount": 2,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "RepairShip",
+      "Faction": "Player",
+      "Skeleton": "Arms",
+      "Length": 264.0,
+      "AssembledLength": 265.0,
+      "Width": 88.0,
+      "Height": 88.0,
+      "Bow": "P_Bow_Round",
+      "BowLength": 10.0,
+      "Engine": "P_Eng_M",
+      "EngineLength": 15.0,
+      "Segment": "P_Hull_L",
+      "SegmentLength": 40.0,
+      "SegmentCount": 6,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "SupplyShip",
+      "Faction": "Player",
+      "Skeleton": "Cargo",
+      "Length": 271.0,
+      "AssembledLength": 265.0,
+      "Width": 88.0,
+      "Height": 88.0,
+      "Bow": "P_Bow_Round",
+      "BowLength": 10.0,
+      "Engine": "P_Eng_M",
+      "EngineLength": 15.0,
+      "Segment": "P_Nat_CargoString",
+      "SegmentLength": 20.0,
+      "SegmentCount": 12,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "SurveyShip",
+      "Faction": "Player",
+      "Skeleton": "Dish",
+      "Length": 122.0,
+      "AssembledLength": 120.0,
+      "Width": 40.0,
+      "Height": 40.0,
+      "Bow": "P_Bow_Round",
+      "BowLength": 10.0,
+      "Engine": "P_Eng_S",
+      "EngineLength": 10.0,
+      "Segment": "P_Hull_M",
+      "SegmentLength": 20.0,
+      "SegmentCount": 5,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "DefenseSatellite",
+      "Faction": "Player",
+      "Skeleton": "Symmetric",
+      "Length": 68.0,
+      "AssembledLength": 68.0,
+      "Width": 23.0,
+      "Height": 23.0,
+      "Bow": "",
+      "BowLength": 0.0,
+      "Engine": "",
+      "EngineLength": 0.0,
+      "Segment": "",
+      "SegmentLength": 68.0,
+      "SegmentCount": 1,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "CargoPod",
+      "Faction": "Player",
+      "Skeleton": "Single",
+      "Length": 100.0,
+      "AssembledLength": 100.0,
+      "Width": 33.0,
+      "Height": 33.0,
+      "Bow": "",
+      "BowLength": 0.0,
+      "Engine": "",
+      "EngineLength": 0.0,
+      "Segment": "",
+      "SegmentLength": 100.0,
+      "SegmentCount": 1,
+      "Build": "船腹內建造",
+      "Description": ""
+    },
+    {
+      "Id": "TorpedoPod",
+      "Faction": "Player",
+      "Skeleton": "Single",
+      "Length": 9.0,
+      "AssembledLength": 10.0,
+      "Width": 3.0,
+      "Height": 3.0,
+      "Bow": "",
+      "BowLength": 0.0,
+      "Engine": "",
+      "EngineLength": 0.0,
+      "Segment": "",
+      "SegmentLength": 10.0,
+      "SegmentCount": 1,
+      "Build": "船腹內建造",
+      "Description": ""
+    }
+  ],
+  "WeaponArt": [
+    {
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Part": "P_Tur_Laser",
+      "Shape": "球形（無砲管，砲管藏在球內）",
+      "Size": "小",
+      "Embed": 0.5,
+      "Visible": "上半球",
+      "Description": "小球形(無砲管，隱藏在球形內)，1/2嵌入船身，球上有單射擊孔"
+    },
+    {
+      "Weapon": "HL",
+      "Mount": "砲塔",
+      "Part": "P_Tur_HeavyLaser",
+      "Shape": "球形（無砲管，砲管藏在球內）",
+      "Size": "中",
+      "Embed": 0.5,
+      "Visible": "上半球",
+      "Description": "中球形(無砲管，隱藏在球形內)，1/2嵌入船身，球上有單射擊孔"
+    },
+    {
+      "Weapon": "DD",
+      "Mount": "砲塔",
+      "Part": "P_Tur_PD",
+      "Shape": "球形（無砲管，砲管藏在球內）",
+      "Size": "大",
+      "Embed": 0.5,
+      "Visible": "上半球",
+      "Description": "大球形(無砲管，隱藏在球形內)，1/2嵌入船身，球上有雙射擊孔"
+    },
+    {
+      "Weapon": "HP",
+      "Mount": "砲塔",
+      "Part": "P_Tur_Railgun",
+      "Shape": "長方三角錐",
+      "Size": "",
+      "Embed": 0.0,
+      "Visible": "全部",
+      "Description": "長三角錐形，發射時會有後座力向後移動後復原"
+    },
+    {
+      "Weapon": "HH",
+      "Mount": "砲塔",
+      "Part": "P_Tur_EMP",
+      "Shape": "長方五邊錐",
+      "Size": "",
+      "Embed": 0.0,
+      "Visible": "全部",
+      "Description": "長五邊錐形"
+    },
+    {
+      "Weapon": "LM",
+      "Mount": "發射艙",
+      "Part": "P_VLS_S",
+      "Shape": "垂直發射孔",
+      "Size": "小",
+      "Embed": 1.0,
+      "Visible": "只看得到發射孔",
+      "Description": "內建垂直在船身，只看的到(小)發射孔"
+    },
+    {
+      "Weapon": "RF",
+      "Mount": "發射艙",
+      "Part": "P_VLS_M",
+      "Shape": "垂直發射孔",
+      "Size": "中",
+      "Embed": 1.0,
+      "Visible": "只看得到發射孔",
+      "Description": "內建垂直在船身，只看的到(中)發射孔"
+    },
+    {
+      "Weapon": "HT",
+      "Mount": "發射艙",
+      "Part": "P_VLS_L",
+      "Shape": "垂直發射孔",
+      "Size": "大",
+      "Embed": 1.0,
+      "Visible": "只看得到發射孔",
+      "Description": "內建垂直在船身，只看的到(大)發射孔"
+    },
+    {
+      "Weapon": "LM",
+      "Mount": "發射架",
+      "Part": "P_Ext_MissileRack",
+      "Shape": "小圓柱形",
+      "Size": "小",
+      "Embed": 0.0,
+      "Visible": "全部",
+      "Description": ""
+    },
+    {
+      "Weapon": "RF",
+      "Mount": "發射架",
+      "Part": "P_Ext_MissileRack",
+      "Shape": "中圓柱形",
+      "Size": "中",
+      "Embed": 0.0,
+      "Visible": "全部",
+      "Description": ""
+    },
+    {
+      "Weapon": "HT",
+      "Mount": "發射架",
+      "Part": "P_Ext_TorpedoRack",
+      "Shape": "大圓柱形",
+      "Size": "大",
+      "Embed": 0.0,
+      "Visible": "全部",
+      "Description": ""
+    }
+  ],
+  "Mounts": [
+    {
+      "Ship": "Scout",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Fighter",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Fighter",
+      "Weapon": "LM",
+      "Mount": "發射架",
+      "Visible": 0,
+      "Racks": 3
+    },
+    {
+      "Ship": "Fighter",
+      "Weapon": "RF",
+      "Mount": "發射架",
+      "Visible": 0,
+      "Racks": 1
+    },
+    {
+      "Ship": "Bomber",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 4,
+      "Racks": 0
+    },
+    {
+      "Ship": "Bomber",
+      "Weapon": "LM",
+      "Mount": "發射架",
+      "Visible": 0,
+      "Racks": 2
+    },
+    {
+      "Ship": "Bomber",
+      "Weapon": "HL",
+      "Mount": "砲塔",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Bomber",
+      "Weapon": "HT",
+      "Mount": "發射架",
+      "Visible": 0,
+      "Racks": 1
+    },
+    {
+      "Ship": "Bomber",
+      "Weapon": "RF",
+      "Mount": "發射架",
+      "Visible": 0,
+      "Racks": 1
+    },
+    {
+      "Ship": "Escort",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 6,
+      "Racks": 0
+    },
+    {
+      "Ship": "Escort",
+      "Weapon": "LM",
+      "Mount": "發射艙",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Escort",
+      "Weapon": "HL",
+      "Mount": "砲塔",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Escort",
+      "Weapon": "RF",
+      "Mount": "發射艙",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Escort",
+      "Weapon": "DD",
+      "Mount": "砲塔",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Destroyer",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 8,
+      "Racks": 0
+    },
+    {
+      "Ship": "Destroyer",
+      "Weapon": "LM",
+      "Mount": "發射艙",
+      "Visible": 3,
+      "Racks": 0
+    },
+    {
+      "Ship": "Destroyer",
+      "Weapon": "HL",
+      "Mount": "砲塔",
+      "Visible": 3,
+      "Racks": 0
+    },
+    {
+      "Ship": "Destroyer",
+      "Weapon": "HT",
+      "Mount": "發射艙",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Destroyer",
+      "Weapon": "RF",
+      "Mount": "發射艙",
+      "Visible": 3,
+      "Racks": 0
+    },
+    {
+      "Ship": "Destroyer",
+      "Weapon": "DD",
+      "Mount": "砲塔",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Cruiser",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 9,
+      "Racks": 0
+    },
+    {
+      "Ship": "Cruiser",
+      "Weapon": "LM",
+      "Mount": "發射艙",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Cruiser",
+      "Weapon": "HL",
+      "Mount": "砲塔",
+      "Visible": 3,
+      "Racks": 0
+    },
+    {
+      "Ship": "Cruiser",
+      "Weapon": "HT",
+      "Mount": "發射艙",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Cruiser",
+      "Weapon": "RF",
+      "Mount": "發射艙",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Cruiser",
+      "Weapon": "HP",
+      "Mount": "砲塔",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Cruiser",
+      "Weapon": "DD",
+      "Mount": "砲塔",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Cruiser",
+      "Weapon": "HH",
+      "Mount": "砲塔",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Capital",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 12,
+      "Racks": 0
+    },
+    {
+      "Ship": "Capital",
+      "Weapon": "LM",
+      "Mount": "發射艙",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Capital",
+      "Weapon": "HL",
+      "Mount": "砲塔",
+      "Visible": 5,
+      "Racks": 0
+    },
+    {
+      "Ship": "Capital",
+      "Weapon": "HT",
+      "Mount": "發射艙",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Capital",
+      "Weapon": "RF",
+      "Mount": "發射艙",
+      "Visible": 3,
+      "Racks": 0
+    },
+    {
+      "Ship": "Capital",
+      "Weapon": "HP",
+      "Mount": "砲塔",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Capital",
+      "Weapon": "DD",
+      "Mount": "砲塔",
+      "Visible": 3,
+      "Racks": 0
+    },
+    {
+      "Ship": "Capital",
+      "Weapon": "HH",
+      "Mount": "砲塔",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Carrier",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 8,
+      "Racks": 0
+    },
+    {
+      "Ship": "Carrier",
+      "Weapon": "LM",
+      "Mount": "發射艙",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Carrier",
+      "Weapon": "HL",
+      "Mount": "砲塔",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Carrier",
+      "Weapon": "HT",
+      "Mount": "發射艙",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Carrier",
+      "Weapon": "RF",
+      "Mount": "發射艙",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Carrier",
+      "Weapon": "DD",
+      "Mount": "砲塔",
+      "Visible": 3,
+      "Racks": 0
+    },
+    {
+      "Ship": "Command",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 4,
+      "Racks": 0
+    },
+    {
+      "Ship": "Command",
+      "Weapon": "DD",
+      "Mount": "砲塔",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Research",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Mothership",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 5,
+      "Racks": 0
+    },
+    {
+      "Ship": "Mothership",
+      "Weapon": "LM",
+      "Mount": "發射艙",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Mothership",
+      "Weapon": "HL",
+      "Mount": "砲塔",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "Mothership",
+      "Weapon": "HT",
+      "Mount": "發射艙",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Mothership",
+      "Weapon": "RF",
+      "Mount": "發射艙",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "Mothership",
+      "Weapon": "DD",
+      "Mount": "砲塔",
+      "Visible": 5,
+      "Racks": 0
+    },
+    {
+      "Ship": "Salvager",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "RepairShip",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "SupplyShip",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "SupplyShip",
+      "Weapon": "DD",
+      "Mount": "砲塔",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "SurveyShip",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 1,
+      "Racks": 0
+    },
+    {
+      "Ship": "SurveyShip",
+      "Weapon": "DD",
+      "Mount": "砲塔",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "DefenseSatellite",
+      "Weapon": "LL",
+      "Mount": "砲塔",
+      "Visible": 8,
+      "Racks": 0
+    },
+    {
+      "Ship": "DefenseSatellite",
+      "Weapon": "LM",
+      "Mount": "發射艙",
+      "Visible": 4,
+      "Racks": 0
+    },
+    {
+      "Ship": "DefenseSatellite",
+      "Weapon": "HL",
+      "Mount": "砲塔",
+      "Visible": 2,
+      "Racks": 0
+    },
+    {
+      "Ship": "DefenseSatellite",
+      "Weapon": "DD",
+      "Mount": "砲塔",
+      "Visible": 1,
+      "Racks": 0
+    }
+  ],
+  "Features": [
+    {
+      "Ship": "Capital",
+      "Type": "進出口",
+      "Style": "光幕式",
+      "Side": "單側",
+      "Width": 60.0,
+      "Height": 30.0,
+      "Count": 1,
+      "Position": null
+    },
+    {
+      "Ship": "Carrier",
+      "Type": "進出口",
+      "Style": "光幕式",
+      "Side": "左舷",
+      "Width": 120.0,
+      "Height": 60.0,
+      "Count": 1,
+      "Position": null
+    },
+    {
+      "Ship": "Carrier",
+      "Type": "進出口",
+      "Style": "光幕式",
+      "Side": "右舷",
+      "Width": 60.0,
+      "Height": 30.0,
+      "Count": 1,
+      "Position": null
+    },
+    {
+      "Ship": "Mothership",
+      "Type": "進出口",
+      "Style": "光幕式",
+      "Side": "單側",
+      "Width": 190.0,
+      "Height": 95.0,
+      "Count": 1,
+      "Position": 1000.0
+    },
+    {
+      "Ship": "Mothership",
+      "Type": "建造船台",
+      "Style": "外部連接",
+      "Side": "單側",
+      "Width": 750.0,
+      "Height": 0.0,
+      "Count": 1,
+      "Position": 450.0
+    }
+  ]
+}

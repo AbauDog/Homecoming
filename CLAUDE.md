@@ -27,6 +27,7 @@
 - `python Tools/SpecExport/spec_export.py` → `Data/Spec/*.json`；`--check` 只驗證。
 - 匯出前會用 `rules.py` 重算製造資源、護盾、空間、視覺長度、可躍遷並與 Excel 比對。**改了 Excel 公式就要同步改 `rules.py`**，否則匯出失敗（這是刻意的）。
 - 測試：`python -m unittest discover -s Tools/SpecExport/tests`。
+- 外觀資料：`python Tools/ArtExport/art_export.py`（`模組化艦船架構.xlsx` → `Data/Art/ShipArt.json`），UE 依此組出暫代模型；改了外觀 Excel 要重新匯出。
 
 ## UE 5.8 專案（`Homecoming/`）
 

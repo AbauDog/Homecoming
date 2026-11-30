@@ -7,6 +7,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -178,57 +179,102 @@ float AHomecomingBattleActor::ThicknessForPixels(const FVector& At, float Pixels
 	return CmPerPixel * Pixels;
 }
 
-void AHomecomingBattleActor::CreateTurrets(FShipVisual& V, const FSimShipSpec& Spec, double LengthCm)
+UStaticMeshComponent* AHomecomingBattleActor::MakeMeshPart(UStaticMesh* Mesh, UMaterialInterface* Material)
 {
-	// 雷射（能量直射武器：輕雷射、重雷射）每組畫 √門數 座代表（四捨五入，1～6 座）
-	struct FGroup { int32 WeaponIndex; int32 Visible; float SizeScale; };
-	TArray<FGroup> Groups;
-	int32 Total = 0;
-	for (const FSimWeaponMount& M : Spec.Weapons)
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+	C->SetStaticMesh(Mesh);
+	C->SetMaterial(0, Material);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetupAttachment(RootComponent);
+	C->RegisterComponent();
+	ShipMeshes.Add(C);
+	return C;
+}
+
+UProceduralMeshComponent* AHomecomingBattleActor::CreateShipModel(const FString& ShipId, const FSimShipSpec& Spec, int32 Team, const FShipModel*& OutModel)
+{
+	OutModel = nullptr;
+	const FShipArtShip* ArtShip = bHasArt ? Art.FindShip(ShipId) : nullptr;
+	if (!ArtShip)
 	{
-		const FSimWeaponSpec& W = Table.Weapons[M.WeaponIndex];
-		if (W.AmmoType != ESimAmmoType::Energy || !SimCombat::IsDirectFireAntiShip(W) || M.Count <= 0)
+		return nullptr;
+	}
+	FShipModel* Model = ModelCache.Find(ShipId);
+	if (!Model)
+	{
+		// 只畫這艘船實際配置的武器
+		TSet<FString> Weapons;
+		for (const FSimWeaponMount& M : Spec.Weapons)
+		{
+			if (M.Count > 0 && Table.Weapons.IsValidIndex(M.WeaponIndex))
+			{
+				Weapons.Add(Table.Weapons[M.WeaponIndex].Id);
+			}
+		}
+		Model = &ModelCache.Add(ShipId, ShipMeshBuilder::Build(*ArtShip, Art, 100.0 * VisualScale, &Weapons));
+	}
+	UProceduralMeshComponent* Pmc = NewObject<UProceduralMeshComponent>(this);
+	UMaterialInterface* Materials[] = { TeamMaterials[Team], TurretMaterial, DarkMaterial, HatchMaterial, GlowMaterial };
+	static_assert(UE_ARRAY_COUNT(Materials) == static_cast<int32>(EShipMeshPart::Count), "每個模型部分要有材質");
+	for (int32 i = 0; i < static_cast<int32>(EShipMeshPart::Count); ++i)
+	{
+		const FArtMesh& Part = Model->Parts[i];
+		if (Part.IsEmpty())
 		{
 			continue;
 		}
-		const int32 Visible = FMath::Clamp(FMath::RoundToInt(FMath::Sqrt(float(M.Count))), 1, 6);
-		Groups.Add({ M.WeaponIndex, Visible, W.Damage > FFix::FromInt(4) ? 1.5f : 1.f }); // 重雷射砲台較大
-		Total += Visible;
+		Pmc->CreateMeshSection(i, Part.Vertices, Part.Triangles, Part.Normals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+		Pmc->SetMaterial(i, Materials[i]);
 	}
-	// 圓錐船殼（尖端 = 船頭）：前後位置 f ∈ [−L/2, L/2]，該處半徑 = 0.225 L × (0.5 − f/L)（與 SetupBattle 的縮放一致）。
-	// 砲台沿船身由後往前排列，角度輪流在正上方、右上、左上
-	static const float Angles[3] = { 90.f, 35.f, 145.f };
-	int32 K = 0;
-	for (const FGroup& G : Groups)
+	Pmc->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Pmc->SetMobility(EComponentMobility::Movable);
+	Pmc->SetupAttachment(RootComponent);
+	Pmc->RegisterComponent();
+	ShipMeshes.Add(Pmc);
+	OutModel = Model;
+	return Pmc;
+}
+
+void AHomecomingBattleActor::CreateTurrets(FShipVisual& V, const FShipModel& Model)
+{
+	for (const FHardpoint& P : Model.Hardpoints)
 	{
-		for (int32 i = 0; i < G.Visible; ++i, ++K)
+		const int32 WeaponIndex = Table.Weapons.IndexOfByPredicate([&P](const FSimWeaponSpec& W) { return W.Id == P.Weapon; });
+		if (WeaponIndex == INDEX_NONE)
 		{
-			const float F = FMath::Lerp(-0.38f, 0.18f, (K + 0.5f) / Total) * LengthCm;
-			const float Radius = 0.225f * LengthCm * (0.5f - F / LengthCm);
-			const float Theta = FMath::DegreesToRadians(Angles[K % 3]);
-			const FVector Radial(0.f, FMath::Cos(Theta), FMath::Sin(Theta));
-			FTurret& T = V.Turrets.AddDefaulted_GetRef();
-			T.WeaponIndex = G.WeaponIndex;
-			T.LocalPos = FVector(F, 0.f, 0.f) + Radial * Radius;
-			T.LocalNormal = (Radial + FVector(0.225f, 0.f, 0.f)).GetSafeNormal(); // 圓錐表面略朝前傾
-			T.BaseDiameter = 0.045f * LengthCm * G.SizeScale;
-			T.BaseHeight = 0.018f * LengthCm * G.SizeScale;
-			T.BarrelLength = 0.075f * LengthCm * G.SizeScale;
-			T.BarrelWidth = 0.011f * LengthCm * G.SizeScale;
-			auto MakePart = [this](UStaticMesh* Mesh)
+			continue;
+		}
+		FTurret& T = V.Turrets.AddDefaulted_GetRef();
+		T.Kind = P.Kind;
+		T.WeaponIndex = WeaponIndex;
+		T.LocalPos = P.Pos;
+		T.LocalNormal = P.Normal;
+		T.Size = P.Size;
+		T.Radius = P.Radius;
+		T.Embed = P.Embed;
+		if (P.Kind == EHardpointKind::Ball)
+		{
+			T.Body = MakeMeshPart(SphereMesh, TurretMaterial);
+			for (int32 h = 0; h < P.FiringHoles; ++h)
 			{
-				UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
-				C->SetStaticMesh(Mesh);
-				C->SetMaterial(0, TurretMaterial);
-				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				C->SetMobility(EComponentMobility::Movable);
-				C->SetupAttachment(RootComponent);
-				C->RegisterComponent();
-				ShipMeshes.Add(C);
-				return C;
-			};
-			T.Base = MakePart(CylinderMesh);
-			T.Barrel = MakePart(CubeMesh);
+				T.Holes.Add(MakeMeshPart(CylinderMesh, DarkMaterial));
+			}
+		}
+		else
+		{
+			// 長錐：底面在後、尖端朝前（轉軸在 35% 處）
+			FArtMesh Mesh;
+			ShipMeshBuilder::AddPyramid(Mesh, P.Sides, P.Size, P.Radius, 0.35);
+			UProceduralMeshComponent* Pmc = NewObject<UProceduralMeshComponent>(this);
+			Pmc->CreateMeshSection(0, Mesh.Vertices, Mesh.Triangles, Mesh.Normals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+			Pmc->SetMaterial(0, TurretMaterial);
+			Pmc->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Pmc->SetMobility(EComponentMobility::Movable);
+			Pmc->SetupAttachment(RootComponent);
+			Pmc->RegisterComponent();
+			ShipMeshes.Add(Pmc);
+			T.Body = Pmc;
 		}
 	}
 }
@@ -257,14 +303,57 @@ void AHomecomingBattleActor::UpdateTurrets(FShipVisual& V, const FVector& ShipPo
 			const float Angle = Turn.GetAngle();
 			T.CurrentDir = Angle <= MaxStepRad ? Desired : FQuat::Slerp(FQuat::Identity, Turn, MaxStepRad / Angle).RotateVector(T.CurrentDir).GetSafeNormal();
 		}
-		// 砲座：圓柱，軸 = 船殼朝外方向；砲管：方柱，從砲座頂端沿砲管方向伸出
-		T.Base->SetWorldLocationAndRotation(Pos + N * (T.BaseHeight * 0.5f), FRotationMatrix::MakeFromZ(N).ToQuat());
-		T.Base->SetWorldScale3D(FVector(T.BaseDiameter, T.BaseDiameter, T.BaseHeight) / 100.f);
-		const FVector Pivot = Pos + N * (T.BaseHeight * 0.8f);
-		T.Barrel->SetWorldLocationAndRotation(Pivot + T.CurrentDir * (T.BarrelLength * 0.5f), FRotationMatrix::MakeFromX(T.CurrentDir).ToQuat());
-		T.Barrel->SetWorldScale3D(FVector(T.BarrelLength, T.BarrelWidth, T.BarrelWidth) / 100.f);
-		T.Muzzle = Pivot + T.CurrentDir * T.BarrelLength;
+		const FQuat Facing = FRotationMatrix::MakeFromXZ(T.CurrentDir, N).ToQuat();
+		if (T.Kind == EHardpointKind::Ball)
+		{
+			// 球心：嵌入 1/2 → 球心在船殼表面，只露出上半球；射擊孔在球面上、朝射擊方向
+			const float R = T.Size * 0.5f;
+			const FVector Center = Pos + N * (R * (1.f - 2.f * T.Embed));
+			T.Body->SetWorldLocationAndRotation(Center, Facing);
+			T.Body->SetWorldScale3D(FVector(T.Size / 100.f)); // 引擎內建球體直徑 100 公分
+			const FVector Side = Facing.GetRightVector();
+			for (int32 h = 0; h < T.Holes.Num(); ++h)
+			{
+				// 雙射擊孔（點防）：左右並排
+				const float Offset = T.Holes.Num() > 1 ? (h == 0 ? -0.28f : 0.28f) : 0.f;
+				const FVector D = (T.CurrentDir + Side * Offset).GetSafeNormal();
+				const float HoleDiameter = R * (T.Holes.Num() > 1 ? 0.3f : 0.4f);
+				T.Holes[h]->SetWorldLocationAndRotation(Center + D * (R * 0.97f), FRotationMatrix::MakeFromZ(D).ToQuat());
+				T.Holes[h]->SetWorldScale3D(FVector(HoleDiameter, HoleDiameter, R * 0.12f) / 100.f); // 圓柱直徑、高 100 公分
+			}
+			T.Muzzle = Center + T.CurrentDir * R;
+		}
+		else
+		{
+			// 長錐：架在砲座上；電磁軌炮開火時向後座（0.06 秒退到底，0.44 秒復原）
+			float Recoil = 0.f;
+			const float Age = TrailClock - T.RecoilStart;
+			if (Age >= 0.f && Age < 0.5f)
+			{
+				Recoil = (Age < 0.06f ? Age / 0.06f : 1.f - (Age - 0.06f) / 0.44f) * 0.15f * T.Size;
+			}
+			const FVector Pivot = Pos + N * (1.15f * T.Radius) - T.CurrentDir * Recoil;
+			T.Body->SetWorldLocationAndRotation(Pivot, Facing);
+			T.Muzzle = Pivot + T.CurrentDir * (0.65f * T.Size);
+		}
 	}
+}
+
+void AHomecomingBattleActor::DestroyShipVisual(FShipVisual& V)
+{
+	for (FTurret& T : V.Turrets)
+	{
+		for (UStaticMeshComponent* H : T.Holes)
+		{
+			ShipMeshes.Remove(H);
+			H->DestroyComponent();
+		}
+		ShipMeshes.Remove(T.Body);
+		T.Body->DestroyComponent();
+	}
+	V.Turrets.Reset();
+	ShipMeshes.Remove(V.Mesh);
+	V.Mesh->DestroyComponent();
 }
 
 void AHomecomingBattleActor::QueueBurst(const FVector& Center, float RadiusCm, const FLinearColor& Color, float LifeTime)
@@ -313,7 +402,7 @@ void AHomecomingBattleActor::QueueFireEffects()
 		B.ShooterId = ShooterId;
 		B.TurretIndex = TurretIndex;
 	};
-	// 這艘船上屬於某種武器的砲台（射擊者本 tick 被擊毀、或不是雷射 → 沒有砲台，光束從船中心射出）
+	// 這艘船上屬於某種武器的砲塔（射擊者本 tick 被擊毀、或沒有外觀資料 → 沒有砲塔，光束從船中心射出）
 	auto TurretsOf = [this](int32 ShipId, int32 WeaponIndex, TArray<int32>& Out) -> FShipVisual*
 	{
 		Out.Reset();
@@ -341,11 +430,13 @@ void AHomecomingBattleActor::QueueFireEffects()
 		{
 		case ESimFireEventKind::DirectFire:
 		{
-			// 雷射：隊伍色光束，傷害越高越粗、停留越久；電磁軌炮（實體）：淡黃色曳光
+			// 雷射：隊伍色光束。輕雷射LL 用最細的線（1 像素）；重雷射HL 是輕雷射的 2 倍粗、停留較久（使用者 2026-11-30 指定）。
+			// 電磁軌炮（實體）：淡黃色曳光
+			constexpr float LightLaserPixels = 1.f; // ≤ 1 → 畫成硬體最細的線（見 Tick 的光束繪製）
 			const bool bEnergy = W.AmmoType == ESimAmmoType::Energy;
-			const bool bHeavy = W.Damage > FFix::FromInt(4);
+			const bool bHeavy = W.Id == TEXT("HL");
 			const FLinearColor& Color = bEnergy ? TeamLaser : RailColor;
-			const float Pixels = bEnergy ? (bHeavy ? 3.f : 1.5f) : 2.5f;
+			const float Pixels = bEnergy ? (bHeavy ? LightLaserPixels * 2.f : LightLaserPixels) : 2.5f;
 			const float Life = bEnergy ? (bHeavy ? 0.35f : 0.15f) : 0.25f;
 			FShipVisual* V = TurretsOf(E.ShooterId, E.WeaponIndex, Group);
 			if (Group.Num() > 0)
@@ -382,9 +473,13 @@ void AHomecomingBattleActor::QueueFireEffects()
 			break;
 		}
 		case ESimFireEventKind::Disable:
-			AddBeam(From, To, FLinearColor(0.5f, 0.6f, 1.f) * 3.f, 3.f, 0.5f, false);
+		{
+			// 電磁脈衝：從五邊錐砲塔的尖端射出
+			TurretsOf(E.ShooterId, E.WeaponIndex, Group);
+			AddBeam(From, To, FLinearColor(0.5f, 0.6f, 1.f) * 3.f, 3.f, 0.5f, false, E.ShooterId, Group.Num() > 0 ? Group[0] : INDEX_NONE);
 			QueueBurst(To, W.DamageRadius.ToDoubleForDisplay() * 100.0, FLinearColor(0.5f, 0.6f, 1.f) * 1.5f, 1.0f);
 			break;
+		}
 		case ESimFireEventKind::Detonation:
 			QueueBurst(To, FMath::Max(W.DamageRadius.ToDoubleForDisplay(), 5.0 * VisualScale) * 100.0, FLinearColor(1.f, 0.55f, 0.15f) * 2.f, 0.5f);
 			break;
@@ -1080,7 +1175,11 @@ void AHomecomingBattleActor::StartPendingBeams()
 			FTurret& T = V->Turrets[B.TurretIndex];
 			T.AimPoint = B.To;
 			T.AimUntil = TrailClock + 1.5f;
-			T.bSnapAim = true; // 開火瞬間砲管對準目標
+			T.bSnapAim = true; // 開火瞬間對準目標
+			if (T.Kind == EHardpointKind::Pyramid && Table.Weapons[T.WeaponIndex].AmmoType == ESimAmmoType::Kinetic)
+			{
+				T.RecoilStart = TrailClock; // 電磁軌炮（武器外觀：發射時會有後座力向後移動後復原）
+			}
 		}
 	}
 }
@@ -1206,7 +1305,7 @@ bool AHomecomingBattleActor::SetupBattle()
 	World.SetMatchSeed(Setup.Seed);
 	const TArray<HomecomingBattle::FPlacedShip> Placed = HomecomingBattle::PlaceFleets(World, Table, Setup);
 
-	// 顯示：船 = 依視覺長度縮放的圓錐（尖端 = 船頭），導彈 = 小球；隊伍以顏色區分
+	// 顯示：船 = 依外觀資料組成的暫代模型（沒有資料時為圓錐），導彈 = 小球；隊伍以顏色區分
 	UStaticMesh* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
 	UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	UMaterialInterface* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
@@ -1217,8 +1316,27 @@ bool AHomecomingBattleActor::SetupBattle()
 		LoadError = TEXT("讀不到引擎內建形狀（/Engine/BasicShapes）");
 		return false;
 	}
-	TurretMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
-	TurretMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.32f, 0.33f, 0.36f));
+	SphereMesh = Sphere;
+	auto MakeMaterial = [&](const FLinearColor& Color)
+	{
+		UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+		Mat->SetVectorParameterValue(TEXT("Color"), Color);
+		return Mat;
+	};
+	TurretMaterial = MakeMaterial(FLinearColor(0.32f, 0.33f, 0.36f));  // 砲塔、金屬零件
+	DarkMaterial = MakeMaterial(FLinearColor(0.02f, 0.02f, 0.025f));  // 發射孔、射擊孔
+	HatchMaterial = MakeMaterial(FLinearColor(0.55f, 0.95f, 1.0f));   // 光幕式進出口
+	GlowMaterial = MakeMaterial(FLinearColor(1.0f, 0.55f, 0.2f));     // 引擎噴口
+
+	// 外觀資料（模組化艦船架構.xlsx 匯出）：讀不到時船改用圓錐顯示，仍可遊玩
+	{
+		TArray<FString> ArtErrors;
+		bHasArt = HomecomingArt::LoadShipArt(HomecomingArt::DefaultArtDir(), Art, ArtErrors);
+		if (!bHasArt)
+		{
+			UE_LOG(LogHomecomingBattle, Warning, TEXT("外觀資料讀取失敗，船艦改用圓錐顯示：%s"), *FString::Join(ArtErrors, TEXT("；")));
+		}
+	}
 	for (int32 Team = 0; Team < 2; ++Team)
 	{
 		UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(BaseMaterial, this);
@@ -1250,25 +1368,29 @@ bool AHomecomingBattleActor::SetupBattle()
 	{
 		const FSimShip* Sim = World.FindShip(P.Id);
 		const FSimShipSpec& Spec = *Table.FindShip(P.ShipId);
-		UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this);
-		Mesh->SetStaticMesh(Cone);
-		Mesh->SetMaterial(0, TeamMaterials[P.Team]);
-		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Mesh->SetMobility(EComponentMobility::Movable);
-		Mesh->SetupAttachment(RootComponent);
-		const double LengthM = VisualLengths.FindRef(P.ShipId) * VisualScale; // 圓錐高 100 公分 → 縮放 = 公尺數
-		Mesh->SetWorldScale3D(FVector(LengthM * 0.45, LengthM * 0.45, LengthM));
-		Mesh->RegisterComponent();
-		ShipMeshes.Add(Mesh);
-
 		FShipVisual& V = Ships.Add(P.Id);
-		V.Mesh = Mesh;
 		V.Team = P.Team;
 		V.ShipId = P.ShipId;
-		V.LengthCm = LengthM * 100.0;
 		V.PrevPos = V.CurrPos = SimToWorld(Sim->Position);
 		V.PrevRot = V.CurrRot = ForwardToQuat(Sim->Forward);
-		CreateTurrets(V, Spec, LengthM * 100.0);
+		const FShipModel* Model = nullptr;
+		if (UProceduralMeshComponent* Pmc = CreateShipModel(P.ShipId, Spec, P.Team, Model))
+		{
+			// 暫代模型：依外觀資料組成的船首、船身段、引擎與武器（長、寬、高 = 外觀 Excel）
+			V.Mesh = Pmc;
+			V.LengthCm = Art.FindShip(P.ShipId)->Length * 100.0 * VisualScale;
+			CreateTurrets(V, *Model);
+		}
+		else
+		{
+			// 退路：依視覺長度縮放的圓錐（尖端 = 船頭）
+			UStaticMeshComponent* Mesh = MakeMeshPart(Cone, TeamMaterials[P.Team]);
+			const double LengthM = VisualLengths.FindRef(P.ShipId) * VisualScale; // 圓錐高 100 公分 → 縮放 = 公尺數
+			Mesh->SetWorldScale3D(FVector(LengthM * 0.45, LengthM * 0.45, LengthM));
+			V.Mesh = Mesh;
+			V.MeshRotOffset = ConeToForward;
+			V.LengthCm = LengthM * 100.0;
+		}
 		Standoff.Add(P.Id, HomecomingBattle::PlaceholderStandoff(Spec, Table, Setup.bCloseToMinRange));
 	}
 	UpdateVisuals(1.f);
@@ -1574,16 +1696,8 @@ void AHomecomingBattleActor::SnapshotAfterStep()
 		else
 		{
 			// 擊毀：畫一個擴散的圓環後移除
-			QueueBurst(V.CurrPos, V.Mesh->GetComponentScale().Z * 100.0 * 0.8, FLinearColor(1.f, 0.6f, 0.25f) * 2.f, 1.2f);
-			for (FTurret& T : V.Turrets)
-			{
-				ShipMeshes.Remove(T.Base);
-				ShipMeshes.Remove(T.Barrel);
-				T.Base->DestroyComponent();
-				T.Barrel->DestroyComponent();
-			}
-			V.Mesh->DestroyComponent();
-			ShipMeshes.Remove(V.Mesh);
+			QueueBurst(V.CurrPos, V.LengthCm * 0.8f, FLinearColor(1.f, 0.6f, 0.25f) * 2.f, 1.2f);
+			DestroyShipVisual(V);
 			Selection.Remove(It.Key());
 			It.RemoveCurrent();
 		}
@@ -1607,7 +1721,7 @@ void AHomecomingBattleActor::UpdateVisuals(float Alpha)
 		FShipVisual& V = Pair.Value;
 		const FQuat ShipRot = FQuat::Slerp(V.PrevRot, V.CurrRot, Alpha);
 		const FVector ShipPos = FMath::Lerp(V.PrevPos, V.CurrPos, Alpha);
-		V.Mesh->SetWorldLocationAndRotation(ShipPos, ShipRot * ConeToForward);
+		V.Mesh->SetWorldLocationAndRotation(ShipPos, ShipRot * V.MeshRotOffset);
 		UpdateTurrets(V, ShipPos, ShipRot, LastDeltaSeconds);
 	}
 	for (UInstancedStaticMeshComponent* Ism : ProjectileMeshes)
