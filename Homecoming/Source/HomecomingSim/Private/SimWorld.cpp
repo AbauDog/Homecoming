@@ -332,6 +332,8 @@ uint64 FSimWorld::Checksum() const
 		H.Add(P.TicksLeft);
 		H.Add(static_cast<int32>((P.bTorpedo ? 1 : 0) | (P.bLockLost ? 2 : 0) | (P.bJamChecked ? 4 : 0) | (P.bDecoyChecked ? 8 : 0)));
 		H.Add(P.Direction);
+		H.Add(P.LockLostTicks);
+		H.Add(P.LockCount);
 	}
 	return H.Hash;
 }

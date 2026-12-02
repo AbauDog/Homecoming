@@ -46,6 +46,7 @@ namespace
 		T.Weapons.Add(Missile);
 		FSimWeaponSpec PD;
 		PD.Id = TEXT("PD");
+		PD.Category = ESimWeaponCategory::PointDefense; // 半球射角（2026-12-02）
 		PD.AmmoType = ESimAmmoType::Kinetic;
 		PD.Damage = FFix::FromInt(3);
 		PD.Range = FFix::FromInt(200); // 只保護附近的船：有攔截也有漏網的導彈，引爆與範圍傷害才會被驗證到
@@ -269,11 +270,11 @@ bool FSimDeterminismSameInputTest::RunTest(const FString& Parameters)
 	int32 Survivors = 0;
 	FSimCombatStats Stats;
 	const TArray<uint64> A = RunScript(1200, 0, &Survivors, &Stats); // 60 秒
-	AddInfo(FString::Printf(TEXT("場景戰鬥統計：導彈發射 %lld、攔截 %lld、干擾 %lld、改追誘餌 %lld、引爆 %lld、消失 %lld；點防射擊 %lld；誘餌釋放 %lld；牽引鎖定 %lld"),
-		Stats.ProjectilesLaunched, Stats.ProjectilesIntercepted, Stats.ProjectilesJammed, Stats.ProjectilesDecoyed, Stats.ProjectilesDetonated,
+	AddInfo(FString::Printf(TEXT("場景戰鬥統計：導彈發射 %lld、攔截 %lld、干擾 %lld、重新鎖定 %lld、改追誘餌 %lld、引爆 %lld、消失 %lld；點防射擊 %lld；誘餌釋放 %lld；牽引鎖定 %lld"),
+		Stats.ProjectilesLaunched, Stats.ProjectilesIntercepted, Stats.ProjectilesJammed, Stats.ProjectilesRelocked, Stats.ProjectilesDecoyed, Stats.ProjectilesDetonated,
 		Stats.ProjectilesExpired, Stats.PointDefenseShots, Stats.DecoysDeployed, Stats.TractorLocks));
 	TestTrue(TEXT("場景同時涵蓋攔截與引爆（跨電腦驗證才會檢查到這兩部分）"), Stats.ProjectilesIntercepted > 0 && Stats.ProjectilesDetonated > 0);
-	TestTrue(TEXT("場景涵蓋干擾、誘餌、牽引"), Stats.ProjectilesJammed > 0 && Stats.ProjectilesDecoyed > 0 && Stats.TractorLocks > 0);
+	TestTrue(TEXT("場景涵蓋干擾、重新鎖定、誘餌、牽引"), Stats.ProjectilesJammed > 0 && Stats.ProjectilesRelocked > 0 && Stats.ProjectilesDecoyed > 0 && Stats.TractorLocks > 0);
 	const TArray<uint64> B = RunScript(1200);
 	TestTrue(FString::Printf(TEXT("場景中有交戰：50 艘剩 %d 艘"), Survivors), Survivors < 50);
 	for (int32 t = 0; t < A.Num(); ++t)
@@ -298,9 +299,11 @@ bool FSimDeterminismGoldenTest::RunTest(const FString& Parameters)
 	// 2026-11-29 第二台（i5-7400、MSVC 14.50.35740）因加入轉向率限制、種子亂數、戰鬥（直射、導彈、點防）
 	//            （移動模型、亂數與戰鬥狀態納入校驗碼、測試場景加入交戰）而更新為 0xe60b046f91479b42（提交 154ab6d）；
 	//            同日再因加入電磁脈衝炮癱瘓（狀態納入校驗碼、場景加入電磁脈衝炮）更新為 0xa28204f16bed1699（提交 3db9d4e）；
-	//            同日再因加入干擾器、誘餌、牽引光束（裝備狀態與導彈失去鎖定納入校驗碼、場景加入追蹤導彈與三種裝備）更新。
+	//            同日再因加入干擾器、誘餌、牽引光束（裝備狀態與導彈失去鎖定納入校驗碼、場景加入追蹤導彈與三種裝備）更新為 0x39fd666f5990c34a。
+	// 2026-12-02 第二台因雷射、點防改為半球射角（船身四面各自選目標；場景的點防設為點防類別）、導彈被干擾 10 秒後重新鎖定最近的敵艦
+	//            （LockLostTicks、LockCount 納入校驗碼）而更新。
 	//            第一台 pull 後必須跑出相同的值，才算完成跨電腦驗證。
-	constexpr uint64 Golden = 0x39fd666f5990c34aull;
+	constexpr uint64 Golden = 0x60966a3c3b33888eull;
 	const uint64 Actual = RunScript(1200).Last();
 	if (Actual != Golden)
 	{

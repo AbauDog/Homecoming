@@ -62,10 +62,11 @@ void AHomecomingBattleActor::RecordTrails()
 			Trail->FlamePixels = P.bTorpedo ? 5.f : 3.f;
 		}
 		Trail->bAlive = true;
-		if (P.bLockLost && !Trail->bLockLost)
+		if (P.bLockLost != Trail->bLockLost)
 		{
-			Trail->bLockLost = true;
-			Trail->LockLostTime = TrailClock - static_cast<float>(TickSeconds);
+			// 失去鎖定：引擎熄火；10 秒後重新鎖定：引擎重新點火
+			Trail->bLockLost = P.bLockLost;
+			(P.bLockLost ? Trail->LockLostTime : Trail->RelockTime) = TrailClock - static_cast<float>(TickSeconds);
 		}
 		if (bRecordPoint || Trail->Points.Num() == 0)
 		{
@@ -133,7 +134,8 @@ void AHomecomingBattleActor::DrawTrails(float Alpha)
 				return;
 			}
 			// 越舊越暗（太空背景是黑的，變暗 = 淡出）、越寬（煙在擴散）；失去鎖定（引擎熄火）後的新煙跡較淡
-			const float Dim = (T.bLockLost && TimeB >= T.LockLostTime) ? 0.35f : 1.f;
+			const bool bEngineOff = TimeB >= T.LockLostTime && (T.bLockLost || TimeB < T.RelockTime);
+			const float Dim = bEngineOff ? 0.35f : 1.f;
 			EffectLines->DrawLine(A, B, Smoke * (Fade * Fade * Dim), SDPG_World, CmPerPixel * (1.f + 2.5f * (1.f - Fade)), 1000.f);
 		};
 		for (int32 i = 0; i + 1 < T.Points.Num(); ++i)
@@ -416,6 +418,28 @@ void AHomecomingBattleActor::QueueFireEffects()
 		}
 		return V;
 	};
+	// 半球射角的武器（雷射）：只留下朝外方向看得到目標的砲塔（模擬依船身四面判斷，畫面依各砲塔的實際法線；都看不到時保留全部）
+	auto KeepFacing = [this](const FShipVisual* V, const FSimWeaponSpec& W, const FVector& To, TArray<int32>& InOut)
+	{
+		if (!V || !SimCombat::HasHemisphereArc(W))
+		{
+			return;
+		}
+		TArray<int32> Facing;
+		for (const int32 t : InOut)
+		{
+			const FTurret& T = V->Turrets[t];
+			const FVector Pos = V->CurrPos + V->CurrRot.RotateVector(T.LocalPos);
+			if (FVector::DotProduct(V->CurrRot.RotateVector(T.LocalNormal), To - Pos) >= 0.f)
+			{
+				Facing.Add(t);
+			}
+		}
+		if (Facing.Num() > 0)
+		{
+			InOut = MoveTemp(Facing);
+		}
+	};
 	TArray<int32> Group;
 	// 錯開發射：模擬中一組武器每次冷卻是一次齊射（同一 tick 算完傷害），畫面上把同一艘船同一組雷射這一 tick 的光束
 	// 平均分散在冷卻時間的前 90% 內陸續射出，避免整齊地一閃一閃。先記下每道光束屬於哪一組，迴圈後再分配延遲。
@@ -439,9 +463,10 @@ void AHomecomingBattleActor::QueueFireEffects()
 			const float Pixels = bEnergy ? (bHeavy ? LightLaserPixels * 2.f : LightLaserPixels) : 2.5f;
 			const float Life = bEnergy ? (bHeavy ? 0.35f : 0.15f) : 0.25f;
 			FShipVisual* V = TurretsOf(E.ShooterId, E.WeaponIndex, Group);
+			KeepFacing(V, W, To, Group);
 			if (Group.Num() > 0)
 			{
-				// 一次齊射：這組的每座代表砲台各射一道（最多到實際發數），發射時間錯開
+				// 一次齊射：這組（看得到目標）的每座代表砲台各射一道（最多到實際發數），發射時間錯開
 				for (int32 j = 0; j < FMath::Min(E.Shots, Group.Num()); ++j)
 				{
 					AddBeam(From, To, Color, Pixels, Life, false, E.ShooterId, Group[j]);
@@ -459,6 +484,7 @@ void AHomecomingBattleActor::QueueFireEffects()
 			// 點防：細線（畫在最上層，否則常整段在船體內被遮住）；命中為隊伍色，沒打中為暗灰色。
 			// 雷射兼任點防時由這組砲台輪流射擊
 			FShipVisual* V = TurretsOf(E.ShooterId, E.WeaponIndex, Group);
+			KeepFacing(V, W, To, Group);
 			const FLinearColor Color = E.bHit ? TeamLaser * 0.7f : PDMissColor;
 			if (Group.Num() > 0)
 			{

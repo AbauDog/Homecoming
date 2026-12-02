@@ -7,6 +7,17 @@
 // - 目標是大型艦時，基礎傷害先乘以該武器的「對大型艦倍率」。
 // - 任何命中都會讓護盾停止回復一段時間（ShieldRegenDelayTicks）。
 // - 導彈／魚雷引爆的範圍傷害：隨距離線性減弱，且**會誤傷友軍**（含發射者自己）（2026-11-29 決定）。
+//
+// 射角（2026-12-02 決定）：雷射（直射能量武器：輕雷射 LL、重雷射 HL）與點防 DD 是半嵌入船身的球形砲塔，
+// 輪流分布在船身四面（上、下、右舷、左舷），每座只能射向自己那一面的半球（180 度）。
+// 一組 N 門依序分到上、下、右、左（第 k 門在第 k % 4 面），每一面各自選目標：
+// 雷射：指定目標在射程內且該面看得到就打它，否則打該面看得到、射程內最近的敵艦；
+// 點防（含兼任點防的雷射）：每發只能打該面看得到的導彈／魚雷；雷射點防用剩的面可以在同一次齊射打船。
+// 導彈、魚雷發射後自行轉向，不受射角限制；電磁軌炮、電磁脈衝炮（長錐砲塔）目前也不限制。
+//
+// 導彈被干擾後重新鎖定（2026-12-02 決定）：失去鎖定的導彈漂飛 10 秒後，自動鎖定離自己最近的敵艦繼續追蹤；
+// 新的鎖定會再擲一次干擾、誘餌，所以可能再次失去鎖定，如此反覆直到命中、被攔截或飛行時間用完。
+// 飛行時間（射程 × 1.5 ÷ 彈速）照舊計算，漂飛期間也會消耗。
 #pragma once
 
 #include "SimWorld.h"
@@ -30,7 +41,8 @@ namespace SimCombat
 
 	// ---- 裝備（3.4，2026-11-29；數值來自 Excel 裝備明細）----
 	// 干擾器：持續開啟。射向「干擾半徑內友艦」的導彈（追蹤導彈、反艦導彈；魚雷不受影響），
-	//   在目標進入涵蓋時擲一次失去鎖定：失去鎖定的導彈沿原方向直飛到消失，不引爆、點防不再理會。
+	//   在目標進入涵蓋時擲一次失去鎖定：失去鎖定的導彈沿原方向漂飛，不引爆、點防不理會；
+	//   10 秒後重新鎖定最近的敵艦（見檔頭「導彈被干擾後重新鎖定」）。
 	//   「敵方感應器距離 ×0.5」「開啟時本艦被偵測距離 ×2」等感應器／偵測系統再做。
 	// 誘餌投放器：有敵方導彈／魚雷以本艦為目標時自動釋放（冷卻從釋放時起算）。作用期間射向本艦的每枚導彈／魚雷擲一次：
 	//   追蹤導彈以效果值為機率、反艦導彈／魚雷減半，成功則改追誘餌、無害引爆。
@@ -57,6 +69,9 @@ namespace SimCombat
 	/** 導彈／魚雷最長飛行時間 = 射程 × 1.5 ÷ 彈速。 */
 	inline FFix ProjectileLifetimeRangeFactor() { return FFix::FromRatio(3, 2); }
 
+	/** 導彈被干擾失去鎖定後，漂飛多久才重新鎖定最近的敵艦（10 秒）。 */
+	constexpr int32 JammedRelockDelayTicks = 10 * FSimWorld::TicksPerSecond;
+
 	/** 點防武器：有點防命中率（彈鏈點防 DD、兼任能量點防的輕雷射 LL）。射程內有敵方導彈／魚雷時優先攔截。 */
 	inline bool IsPointDefenseCapable(const FSimWeaponSpec& W)
 	{
@@ -72,6 +87,24 @@ namespace SimCombat
 	{
 		const bool bPointDefenseOnly = W.AmmoType == ESimAmmoType::Kinetic && IsPointDefenseCapable(W);
 		return W.Damage.Raw > 0 && !W.bInterceptable && W.AmmoType != ESimAmmoType::Unit && !bPointDefenseOnly;
+	}
+
+	/**
+	 * 半球射角（180 度）的武器：半嵌入船身的球形砲塔——雷射（直射對艦的能量武器：輕雷射 LL、重雷射 HL）
+	 * 與點防（Excel「類別」= 點防：點防 DD）。之後若其他武器也要限制射角，只改這裡。
+	 */
+	inline bool HasHemisphereArc(const FSimWeaponSpec& W)
+	{
+		return (W.AmmoType == ESimAmmoType::Energy && IsDirectFireAntiShip(W)) || W.Category == ESimWeaponCategory::PointDefense;
+	}
+
+	/** 一組 Units 門依序分到船身四面（第 k 門在第 k % 4 面）：OutFaceUnits[面] = 該面的門數。 */
+	inline void SplitAcrossFaces(int32 Units, int32 (&OutFaceUnits)[FSimHullFrame::NumFaces])
+	{
+		for (int32 F = 0; F < FSimHullFrame::NumFaces; ++F)
+		{
+			OutFaceUnits[F] = Units / FSimHullFrame::NumFaces + (F < Units % FSimHullFrame::NumFaces ? 1 : 0);
+		}
 	}
 
 	/** 癱瘓武器（電磁脈衝炮 HH）：直射、立即命中，對目標周圍 DamageRadius 內的所有船（敵我不分）施加癱瘓。 */

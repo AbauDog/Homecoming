@@ -34,6 +34,7 @@ namespace
 		L->PDHitChanceVsTorpedo = FFix::FromRatio(75, 100);
 		Add(TEXT("Rail"), ESimAmmoType::Kinetic, 120, 1500, 20);
 		FSimWeaponSpec* PD = Add(TEXT("PD"), ESimAmmoType::Kinetic, 3, 800, 4);
+		PD->Category = ESimWeaponCategory::PointDefense;
 		PD->PDHitChanceVsMissile = FFix::FromRatio(6, 10);
 		PD->PDHitChanceVsTorpedo = FFix::FromRatio(9, 10);
 		FSimWeaponSpec* M = Add(TEXT("Missile"), ESimAmmoType::Kinetic, 5, 3000, 20);
@@ -49,6 +50,7 @@ namespace
 		Tp->ProjectileSpeed = FFix::FromInt(60);
 		Tp->DamageRadius = FFix::FromInt(80);
 		FSimWeaponSpec* Sure = Add(TEXT("SurePD"), ESimAmmoType::Kinetic, 3, 800, 4);
+		Sure->Category = ESimWeaponCategory::PointDefense;
 		Sure->PDHitChanceVsMissile = FFix::One();
 		Sure->PDHitChanceVsTorpedo = FFix::One();
 		// 電磁脈衝炮：傷害 0、範圍 250、癱瘓 200 tick（大型艦 × 0.5）、解除後免疫 300 tick、冷卻 300 tick
@@ -228,6 +230,76 @@ bool FCombatTargetingTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("不能指定友艦（指令被忽略）"), World.FindShip(A)->AttackTargetId, OutOfRange);
 	World.Step({ FSimCommand::Attack(0, A, 0) });
 	TestEqual(TEXT("目標 0 = 取消指定"), World.FindShip(A)->AttackTargetId, 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatLaserArcTest, "Homecoming.Sim.Combat.LaserHemisphereArc", CombatTestFlags)
+bool FCombatLaserArcTest::RunTest(const FString& Parameters)
+{
+	const FSimSpecTable T = MakeTable();
+	TestTrue(TEXT("雷射、點防有半球射角"), SimCombat::HasHemisphereArc(T.Weapons[Laser]) && SimCombat::HasHemisphereArc(T.Weapons[PointDefense]));
+	TestFalse(TEXT("軌炮、導彈、魚雷、電磁脈衝沒有射角限制"), SimCombat::HasHemisphereArc(T.Weapons[Rail]) || SimCombat::HasHemisphereArc(T.Weapons[Missile])
+		|| SimCombat::HasHemisphereArc(T.Weapons[Torpedo]) || SimCombat::HasHemisphereArc(T.Weapons[Emp]));
+	int32 Split[FSimHullFrame::NumFaces];
+	SimCombat::SplitAcrossFaces(6, Split);
+	TestTrue(TEXT("6 門依序分到上、下、右、左：2、2、1、1"), Split[0] == 2 && Split[1] == 2 && Split[2] == 1 && Split[3] == 1);
+
+	// A 船頭朝 +X（右舷 = +Y、上 = +Z），雷射 4 門：上、下、右、左各 1 門（每門 2 傷害）。
+	// 一次齊射後回傳各敵艦受到的傷害
+	auto Volley = [&T](TArray<FFixVec3> Enemies, int32 AssignIndex = INDEX_NONE)
+	{
+		FSimWorld World;
+		World.SetSpecTable(T);
+		const int32 A = World.AddShip(0, FFixVec3::Zero(), MakeShip(100, 0, { { Laser, 4, SimUnlimitedAmmo } }));
+		TArray<int32> Ids;
+		for (const FFixVec3& P : Enemies) { Ids.Add(World.AddShip(1, P, MakeShip(100, 0))); }
+		TArray<FSimCommand> Cmds;
+		if (AssignIndex != INDEX_NONE) { Cmds.Add(FSimCommand::Attack(0, A, Ids[AssignIndex])); }
+		World.Step(Cmds);
+		TArray<int32> Damage;
+		for (const int32 Id : Ids) { Damage.Add(static_cast<int32>((FFix::FromInt(100) - World.FindShip(Id)->Armor).Raw >> FFix::FracBits)); }
+		return Damage;
+	};
+	TestEqual(TEXT("正前方：四面都看得到 → 4 門"), Volley({ FFixVec3::FromInt(500, 0, 0) })[0], 8);
+	TestEqual(TEXT("正後方：四面都看得到 → 4 門"), Volley({ FFixVec3::FromInt(-500, 0, 0) })[0], 8);
+	TestEqual(TEXT("右舷（同一平面）：上、下、右 → 3 門"), Volley({ FFixVec3::FromInt(0, 500, 0) })[0], 6);
+	TestEqual(TEXT("正上方：上、右、左 → 3 門"), Volley({ FFixVec3::FromInt(0, 0, 500) })[0], 6);
+	TestEqual(TEXT("右上方：上、右 → 2 門"), Volley({ FFixVec3::FromInt(0, 300, 400) })[0], 4);
+	TestEqual(TEXT("右下後方：下、右 → 2 門"), Volley({ FFixVec3::FromInt(-100, 300, -400) })[0], 4);
+
+	// 左右各一艘（左邊較近）：上、下、左打左邊最近的，右舷那一門只看得到右邊 → 兩邊同時開火
+	TArray<int32> D = Volley({ FFixVec3::FromInt(0, 500, 0), FFixVec3::FromInt(0, -400, 0) });
+	TestTrue(FString::Printf(TEXT("各面打自己看得到的最近敵艦：右 %d、左 %d"), D[0], D[1]), D[0] == 2 && D[1] == 6);
+	// 指定右邊那艘：看得到它的上、下、右都打它，左舷那一門打左邊的
+	D = Volley({ FFixVec3::FromInt(0, 500, 0), FFixVec3::FromInt(0, -400, 0) }, 0);
+	TestTrue(FString::Printf(TEXT("指定目標：右 %d、左 %d"), D[0], D[1]), D[0] == 6 && D[1] == 2);
+
+	// 點防也受射角限制：必中點防 1 門（只在上面）。導彈從正上方來 → 全部攔截；從正下方來 → 看不到，全部命中
+	auto Intercepted = [&T](int32 LauncherZ, FFix* OutArmor)
+	{
+		FSimWorld World;
+		World.SetSpecTable(T);
+		World.AddShip(0, FFixVec3::FromInt(0, 0, LauncherZ), MakeShip(100, 0, { { Missile, 2, 10 } }));
+		const int32 B = World.AddShip(1, FFixVec3::Zero(), MakeShip(100, 0, { { SurePD, 1, SimUnlimitedAmmo } }));
+		for (int32 t = 0; t < 1200; ++t) { World.Step({}); }
+		*OutArmor = World.FindShip(B)->Armor;
+		return World.GetCombatStats().ProjectilesIntercepted;
+	};
+	FFix Armor;
+	TestEqual(TEXT("點防在上面：正上方來的 10 枚全部攔截"), Intercepted(2000, &Armor), int64(10));
+	TestEqual(TEXT("（目標毫髮無傷）"), Armor.Raw, FFix::FromInt(100).Raw);
+	TestEqual(TEXT("點防在上面：正下方來的看不到，一枚都沒攔截"), Intercepted(-2000, &Armor), int64(0));
+	TestTrue(FString::Printf(TEXT("（目標被命中，裝甲 %.1f）"), Armor.ToDoubleForDisplay()), Armor < FFix::FromInt(100));
+
+	// 點防專用武器不會用剩下的面打船
+	{
+		FSimWorld World;
+		World.SetSpecTable(T);
+		World.AddShip(0, FFixVec3::Zero(), MakeShip(100, 0, { { PointDefense, 4, SimUnlimitedAmmo } }));
+		const int32 E = World.AddShip(1, FFixVec3::FromInt(300, 0, 0), MakeShip(100, 0));
+		for (int32 t = 0; t < 50; ++t) { World.Step({}); }
+		TestEqual(TEXT("點防不打船"), World.FindShip(E)->Armor.Raw, FFix::FromInt(100).Raw);
+	}
 	return true;
 }
 

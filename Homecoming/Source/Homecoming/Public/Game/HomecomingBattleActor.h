@@ -260,8 +260,9 @@ private:
 		float FlameLengthCm = 0; // 尾焰長度
 		float FlamePixels = 3.f; // 尾焰粗細
 		bool bAlive = true;      // 導彈還在飛
-		bool bLockLost = false;  // 被干擾失去鎖定：不畫尾焰、之後的煙跡較淡
-		float LockLostTime = 0.f; // 失去鎖定的畫面時間
+		bool bLockLost = false;  // 被干擾失去鎖定：不畫尾焰、這段期間的煙跡較淡
+		float LockLostTime = 0.f; // 最近一次失去鎖定的畫面時間
+		float RelockTime = 0.f;   // 最近一次重新鎖定（10 秒後）的畫面時間
 	};
 	TMap<int32, FTrail> Trails;  // 導彈 Id → 煙跡
 	float TrailClock = 0.f;      // 特效用的時間（煙跡、光束、圓環）：暫停時停止、隨倍速變化

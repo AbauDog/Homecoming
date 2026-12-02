@@ -38,10 +38,10 @@
 - 模組 `Homecoming`：遊戲與表現層（含 `Public/Spec/SpecRowTypes.h`，對應匯出的 JSON）。
 - 編譯＋測試（不需要顯示卡）：`Homecoming\RunSimTests.ps1`；只跑測試加 `-NoBuild`。
 - 批次對戰模擬器（校準 Excel 數值用，不需要顯示卡）：`Homecoming\RunBattleSim.ps1 -A "Destroyer:2" -B "Escort:4" -Runs 100`；CSV 在 `Homecoming\Saved\BattleSim\`。
-- `Homecoming.Sim.Determinism.GoldenChecksum` 的標準答案 `0x39fd666f5990c34a`（2026-11-29 加入轉向率限制、種子亂數、戰鬥（直射、導彈、點防、電磁脈衝癱瘓、干擾器、誘餌、牽引光束）時更新；舊值 `0xcebd0cfcecbb4e37`）：**新電腦必須通過**（跨電腦確定性）。只有刻意修改模擬規則或測試腳本時才能更新，並在提交說明註明原因；在一台電腦更新後，另一台 pull 下來也要跑出相同的值。
+- `Homecoming.Sim.Determinism.GoldenChecksum` 的標準答案 `0x60966a3c3b33888e`（2026-12-02 雷射、點防改半球射角、導彈被干擾後重新鎖定時更新；前一個值 `0x39fd666f5990c34a`，2026-11-29 加入轉向率限制、種子亂數、戰鬥時產生；最早 `0xcebd0cfcecbb4e37`）：**新電腦必須通過**（跨電腦確定性）。只有刻意修改模擬規則或測試腳本時才能更新，並在提交說明註明原因；在一台電腦更新後，另一台 pull 下來也要跑出相同的值。
 - 模擬中的角度一律用 `SimAngle.h`（定點數泰勒級數），**禁止 `std::sin`／`FMath::Sin` 等浮點三角函數**。
 - 模擬中的亂數一律用 `World.GetRandom()`（`SimRandom.h`），以 `SimRandom::MakeKey(用途, 船艦Id, 第幾次)` 取值；種子只來自指令流（比賽種子＋每 tick 種子）。
-- 戰鬥規則集中在 `SimCombat.h`：護盾只擋能量武器；實體武器直接打裝甲；**裝甲輔助減免 `ArmorAssistReduction` 目前固定 0（保留位置）**，選定機制時只改這裡。所有船同時開火、之後才套用傷害與移除擊毀的船（Id 小的沒有先手優勢）。
+- 戰鬥規則集中在 `SimCombat.h`：雷射（LL、HL）與點防 DD 是半球射角，依船身四面（上、下、右、左）各自選目標（`HasHemisphereArc`、`FSimHullFrame`）；導彈被干擾 10 秒後重新鎖定最近的敵艦；護盾只擋能量武器；實體武器直接打裝甲；**裝甲輔助減免 `ArmorAssistReduction` 目前固定 0（保留位置）**，選定機制時只改這裡。所有船同時開火、之後才套用傷害與移除擊毀的船（Id 小的沒有先手優勢）。
 - 武器行為看 Excel「類別」（`ESimWeaponCategory`：導彈／魚雷之分、干擾與誘餌效果），導彈／魚雷耐久看「耐久」；不要再用半徑等數值推斷類別。
 - 裝備（干擾器、誘餌、牽引光束）以 Excel「效果類型」文字對應（`SpecLoader`：導彈規避／牽引／電子干擾），每 tick 更新在 `SimEquipment.cpp`；每 tick 順序：指令 → 裝備（牽引、誘餌）→ 移動 → 拖行位移 → 戰鬥。
 - 指令緩衝與推進用 `SimLockstep.h`：`FSimCommandScheduler`（主機排序、輸入延遲 2 tick）、`FSimLockstepRunner`（各端收到指令包才推進）。

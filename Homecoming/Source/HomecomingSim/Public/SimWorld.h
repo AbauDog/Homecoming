@@ -80,6 +80,40 @@ struct FSimShip
 	bool IsDisabled() const { return DisabledTicks > 0; }
 };
 
+/**
+ * 船身四面（上、下、右舷、左舷）的朝外方向，用來判斷半球射角（見 SimCombat::HasHemisphereArc）。
+ * 船沒有滾轉：右舷 = 世界上方 × 船頭、上 = 船頭 × 右舷（與表現層 FRotationMatrix::MakeFromX 相同；
+ * 船頭幾乎垂直時改以 +X 當參考）。只用內積的正負號判斷，所以不需要正規化。
+ */
+struct FSimHullFrame
+{
+	enum EFace : int32 { Up = 0, Down = 1, Right = 2, Left = 3, NumFaces = 4 }; // 順序與暫代模型擺放武器的順序相同
+
+	FFixVec3 RightAxis;
+	FFixVec3 UpAxis;
+
+	static FSimHullFrame Make(const FFixVec3& Forward)
+	{
+		const bool bVertical = Forward.Z.Abs() > FFix::FromRatio(9999, 10000);
+		FSimHullFrame F;
+		F.RightAxis = (bVertical ? FFixVec3::UnitX() : FFixVec3::UnitZ()).Cross(Forward);
+		F.UpAxis = Forward.Cross(F.RightAxis);
+		return F;
+	}
+
+	/**
+	 * 哪幾面的半球（180 度，含邊界）看得到 ToTarget 方向：位元 1 << EFace。
+	 * 邊界算看得到：正前方、正後方四面都看得到；同一平面上的目標，上下兩面都看得到。
+	 */
+	uint32 FacesCovering(const FFixVec3& ToTarget) const
+	{
+		const FFix U = ToTarget.Dot(UpAxis);
+		const FFix R = ToTarget.Dot(RightAxis);
+		return (U.Raw >= 0 ? 1u << Up : 0u) | (U.Raw <= 0 ? 1u << Down : 0u)
+			| (R.Raw >= 0 ? 1u << Right : 0u) | (R.Raw <= 0 ? 1u << Left : 0u);
+	}
+};
+
 /** 飛行中的導彈／魚雷（可被點防攔截）。 */
 struct FSimProjectile
 {
@@ -93,10 +127,12 @@ struct FSimProjectile
 	FFix HitPoints;              // 被點防命中時扣除；≤ 0 即被攔截
 	int32 TicksLeft = 0;         // 剩餘飛行時間；歸零就消失（不引爆）
 	bool bTorpedo = false;       // 點防對魚雷、導彈的命中率不同
-	bool bLockLost = false;      // 被干擾器干擾而失去鎖定：沿原方向直飛到消失，不引爆、點防不再理會
-	bool bJamChecked = false;    // 已擲過干擾（每枚只擲一次）
-	bool bDecoyChecked = false;  // 已擲過誘餌（每枚只擲一次）
+	bool bLockLost = false;      // 被干擾器干擾而失去鎖定：沿原方向漂飛，不引爆、點防不理會；LockLostTicks 後重新鎖定最近的敵艦
+	bool bJamChecked = false;    // 這次鎖定已擲過干擾（每次鎖定只擲一次）
+	bool bDecoyChecked = false;  // 這次鎖定已擲過誘餌（每次鎖定只擲一次）
 	FFixVec3 Direction;          // 失去鎖定時的飛行方向（單位向量）
+	int32 LockLostTicks = 0;     // 失去鎖定後，距離重新搜尋目標的剩餘 tick（SimCombat::JammedRelockDelayTicks）
+	int32 LockCount = 0;         // 重新鎖定過幾次（干擾、誘餌亂數鍵的第三個參數：每次鎖定各擲一次）
 };
 
 /** 戰鬥統計（累計值；供批次對戰模擬器與測試使用，不影響模擬）。 */
@@ -107,7 +143,8 @@ struct FSimCombatStats
 	int64 ProjectilesDetonated = 0;
 	int64 ProjectilesExpired = 0;
 	int64 PointDefenseShots = 0;
-	int64 ProjectilesJammed = 0;     // 被干擾器干擾而失去鎖定
+	int64 ProjectilesJammed = 0;     // 被干擾器干擾而失去鎖定（同一枚每次鎖定各算一次）
+	int64 ProjectilesRelocked = 0;   // 失去鎖定後重新鎖定最近的敵艦
 	int64 ProjectilesDecoyed = 0;    // 改追誘餌（無害引爆）
 	int64 DecoysDeployed = 0;        // 誘餌釋放次數
 	int64 TractorLocks = 0;          // 牽引光束鎖定次數
@@ -250,8 +287,13 @@ private:
 	FFix JammerChanceCovering(const FSimShip& Target) const;
 	/** 戰鬥：選目標、開火、點防、導彈飛行與引爆、套用傷害、護盾回復、移除擊毀的船（實作在 SimCombat.cpp）。 */
 	void ResolveCombat();
-	/** 點防：對射程內的敵方導彈／魚雷射擊（每發擲命中），回傳實際射出的發數（0 = 射程內沒有可攔截的目標）。 */
-	int32 FirePointDefense(const FSimShip& Ship, int32 Slot, const FSimWeaponSpec& Spec, int32 MaxShots);
+	/**
+	 * 點防：對射程內的敵方導彈／魚雷射擊（每發擲命中），回傳實際射出的發數（0 = 射程內沒有可攔截的目標）。
+	 * FaceShots = 各面可射的發數（射出時扣除）；半球射角的武器只能打該面看得到的導彈。
+	 */
+	int32 FirePointDefense(const FSimShip& Ship, int32 Slot, const FSimWeaponSpec& Spec, const FSimHullFrame& Frame, int32 (&FaceShots)[FSimHullFrame::NumFaces]);
+	/** 離 Position 最近的敵艦（非 Team；距離相同取 Id 小者）；沒有則回傳 nullptr。 */
+	const FSimShip* NearestEnemyTo(const FFixVec3& Position, int32 Team) const;
 
 	int64 Tick = 0;
 	int32 NextShipId = 1;

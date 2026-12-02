@@ -59,31 +59,79 @@ void SimCombat::ApplyDisable(FSimShip& Target, const FSimWeaponSpec& Weapon)
 	Target.Shield = FFix::Zero(); // 護盾歸零並失效（癱瘓期間不回復）
 }
 
-int32 FSimWorld::FirePointDefense(const FSimShip& Ship, int32 Slot, const FSimWeaponSpec& Spec, int32 MaxShots)
+const FSimShip* FSimWorld::NearestEnemyTo(const FFixVec3& Position, int32 Team) const
 {
-	int32 Fired = 0;
-	for (; Fired < MaxShots; ++Fired)
+	const FSimShip* Best = nullptr;
+	FFix BestDist;
+	for (const FSimShip& S : Ships)
 	{
-		// 每發選射程內最近、尚未被擊毀的敵方導彈／魚雷（距離相同取 Id 小者）：火力自然分散，不會全部打同一枚
+		if (S.Team == Team)
+		{
+			continue;
+		}
+		const FFix Dist = (S.Position - Position).Length();
+		if (!Best || Dist < BestDist)
+		{
+			Best = &S;
+			BestDist = Dist;
+		}
+	}
+	return Best;
+}
+
+int32 FSimWorld::FirePointDefense(const FSimShip& Ship, int32 Slot, const FSimWeaponSpec& Spec, const FSimHullFrame& Frame, int32 (&FaceShots)[FSimHullFrame::NumFaces])
+{
+	const bool bArc = SimCombat::HasHemisphereArc(Spec);
+	int32 Fired = 0;
+	for (;; ++Fired)
+	{
+		uint32 Ready = 0; // 還有發數的面
+		for (int32 F = 0; F < FSimHullFrame::NumFaces; ++F)
+		{
+			Ready |= FaceShots[F] > 0 ? 1u << F : 0u;
+		}
+		if (Ready == 0)
+		{
+			break;
+		}
+		// 每發選射程內最近、尚未被擊毀、有面看得到的敵方導彈／魚雷（距離相同取 Id 小者）：火力自然分散，不會全部打同一枚
 		FSimProjectile* Best = nullptr;
 		FFix BestDist;
+		uint32 BestFaces = 0;
 		for (FSimProjectile& P : Projectiles)
 		{
 			if (P.Team == Ship.Team || P.HitPoints.Raw <= 0 || P.bLockLost)
 			{
 				continue; // 友方、已擊毀、已失去鎖定（無害）的不打
 			}
-			const FFix Dist = (P.Position - Ship.Position).Length();
-			if (Dist <= Spec.Range && (!Best || Dist < BestDist))
+			const FFixVec3 To = P.Position - Ship.Position;
+			const FFix Dist = To.Length();
+			if (Dist > Spec.Range || (Best && Dist >= BestDist))
+			{
+				continue;
+			}
+			const uint32 Faces = bArc ? Frame.FacesCovering(To) & Ready : Ready;
+			if (Faces != 0)
 			{
 				Best = &P;
 				BestDist = Dist;
+				BestFaces = Faces;
 			}
 		}
 		if (!Best)
 		{
 			break;
 		}
+		// 由看得到它的面中、剩餘發數最多的一面射擊（相同取順序在前者），把其他面留給別的方向
+		int32 UseFace = INDEX_NONE;
+		for (int32 F = 0; F < FSimHullFrame::NumFaces; ++F)
+		{
+			if ((BestFaces & (1u << F)) && (UseFace == INDEX_NONE || FaceShots[F] > FaceShots[UseFace]))
+			{
+				UseFace = F;
+			}
+		}
+		--FaceShots[UseFace];
 		const FFix Chance = Best->bTorpedo ? Spec.PDHitChanceVsTorpedo : Spec.PDHitChanceVsMissile;
 		const uint64 Key = SimRandom::MakeKey(SimCombat::RandomPurposePointDefense, Ship.Id, Slot * 65536 + Fired);
 		const bool bHit = Random.Chance(Key, Chance);
@@ -127,24 +175,40 @@ void FSimWorld::ResolveCombat()
 		{
 			continue;
 		}
-		// 最近的敵艦（距離相同取 Id 小者）；之後會換成空間格網加速（目前 O(n²)）
+		// 最近的敵艦（距離相同取 Id 小者）；之後會換成空間格網加速（目前 O(n²)）。
+		// 半球射角的武器另外需要「每一面看得到的最近敵艦」
+		constexpr int32 NumFaces = FSimHullFrame::NumFaces;
+		const FSimHullFrame Frame = FSimHullFrame::Make(Ship.Forward);
 		const FSimShip* Nearest = nullptr;
 		FFix NearestDist;
+		const FSimShip* NearestOnFace[NumFaces] = {};
+		FFix NearestOnFaceDist[NumFaces];
 		for (const FSimShip& Other : Ships)
 		{
 			if (Other.Team == Ship.Team)
 			{
 				continue;
 			}
-			const FFix Dist = (Other.Position - Ship.Position).Length();
+			const FFixVec3 To = Other.Position - Ship.Position;
+			const FFix Dist = To.Length();
 			if (!Nearest || Dist < NearestDist)
 			{
 				Nearest = &Other;
 				NearestDist = Dist;
 			}
+			const uint32 Faces = Frame.FacesCovering(To);
+			for (int32 F = 0; F < NumFaces; ++F)
+			{
+				if ((Faces & (1u << F)) && (!NearestOnFace[F] || Dist < NearestOnFaceDist[F]))
+				{
+					NearestOnFace[F] = &Other;
+					NearestOnFaceDist[F] = Dist;
+				}
+			}
 		}
 		const FSimShip* Assigned = Ship.AttackTargetId != 0 ? FindShip(Ship.AttackTargetId) : nullptr;
 		const FFix AssignedDist = Assigned ? (Assigned->Position - Ship.Position).Length() : FFix::Zero();
+		const uint32 AssignedFaces = Assigned ? Frame.FacesCovering(Assigned->Position - Ship.Position) : 0u;
 
 		for (int32 Slot = 0; Slot < Ship.Weapons.Num(); ++Slot)
 		{
@@ -163,14 +227,50 @@ void FSimWorld::ResolveCombat()
 				continue; // 癱瘓中：能量武器停止（含兼任點防的雷射、電磁脈衝炮本身）
 			}
 			const int32 MaxShots = W.Ammo == SimUnlimitedAmmo ? W.Count : FMath::Min(W.Count, W.Ammo);
+			const bool bArc = SimCombat::HasHemisphereArc(Spec);
+			int32 FaceShots[NumFaces]; // 各面可射的發數（沒有射角限制的武器四面都看得到，分法不影響結果；點防專用的 DD 只用來打導彈）
+			SimCombat::SplitAcrossFaces(MaxShots, FaceShots);
 			int32 Fired = 0;
 
 			// 點防優先：射程內有敵方導彈／魚雷就攔截（當場擲命中；被擊毀的不會再被後面的船選中）
 			if (SimCombat::IsPointDefenseCapable(Spec))
 			{
-				Fired = FirePointDefense(Ship, Slot, Spec, MaxShots);
+				Fired = FirePointDefense(Ship, Slot, Spec, Frame, FaceShots);
 			}
-			if (Fired == 0)
+			if (bArc && SimCombat::IsDirectFireAntiShip(Spec))
+			{
+				// 半球射角的對艦武器（雷射）：點防用剩的發數，每一面各自選看得到的目標；同一目標的各面合併成一次命中
+				const FSimShip* VolleyTarget[NumFaces] = {};
+				int32 VolleyShots[NumFaces] = {};
+				int32 NumVolleys = 0;
+				for (int32 F = 0; F < NumFaces; ++F)
+				{
+					if (FaceShots[F] <= 0)
+					{
+						continue;
+					}
+					const FSimShip* Target = (Assigned && AssignedDist <= Spec.Range && (AssignedFaces & (1u << F))) ? Assigned
+						: (NearestOnFace[F] && NearestOnFaceDist[F] <= Spec.Range) ? NearestOnFace[F] : nullptr;
+					if (!Target)
+					{
+						continue;
+					}
+					int32 V = 0;
+					while (V < NumVolleys && VolleyTarget[V] != Target) { ++V; }
+					if (V == NumVolleys)
+					{
+						VolleyTarget[NumVolleys++] = Target;
+					}
+					VolleyShots[V] += FaceShots[F];
+				}
+				for (int32 V = 0; V < NumVolleys; ++V)
+				{
+					Hits.Add({ VolleyTarget[V]->Id, W.WeaponIndex, VolleyShots[V] });
+					FireEvents.Add({ ESimFireEventKind::DirectFire, Ship.Team, Ship.Id, W.WeaponIndex, Ship.Position, VolleyTarget[V]->Position, VolleyShots[V], true });
+					Fired += VolleyShots[V];
+				}
+			}
+			else if (Fired == 0)
 			{
 				// 對船：指定目標在射程內就打它；否則打射程內最近的敵艦
 				const FSimShip* Target = (Assigned && AssignedDist <= Spec.Range) ? Assigned
@@ -229,7 +329,7 @@ void FSimWorld::ResolveCombat()
 	Projectiles.RemoveAll([](const FSimProjectile& P) { return P.HitPoints.Raw <= 0; });
 
 	// 3) 導彈／魚雷飛行：每 tick 朝目標目前位置追蹤；目標被擊毀就飛向最後位置。這一 tick 會抵達就引爆。
-	//    追蹤前先處理誘餌（目標的誘餌作用中）與干擾器（目標在友方干擾半徑內），每枚各只擲一次
+	//    追蹤前先處理誘餌（目標的誘餌作用中）與干擾器（目標在友方干擾半徑內），每次鎖定各只擲一次
 	const FFix Dt = DeltaTime();
 	for (FSimProjectile& P : Projectiles)
 	{
@@ -239,7 +339,7 @@ void FSimWorld::ResolveCombat()
 		if (Target && !P.bDecoyChecked && Target->DecoyActiveTicks > 0)
 		{
 			P.bDecoyChecked = true;
-			if (Random.Chance(SimRandom::MakeKey(SimCombat::RandomPurposeDecoy, P.Id, 0), SimCombat::DecoyChanceAgainst(Spec, Target->DecoyChance)))
+			if (Random.Chance(SimRandom::MakeKey(SimCombat::RandomPurposeDecoy, P.Id, P.LockCount), SimCombat::DecoyChanceAgainst(Spec, Target->DecoyChance)))
 			{
 				P.TicksLeft = 0; // 改追誘餌：在遠離船艦處無害引爆
 				++CombatStats.ProjectilesDecoyed;
@@ -252,18 +352,38 @@ void FSimWorld::ResolveCombat()
 			if (JamChance.Raw > 0)
 			{
 				P.bJamChecked = true;
-				if (Random.Chance(SimRandom::MakeKey(SimCombat::RandomPurposeJammer, P.Id, 0), JamChance))
+				if (Random.Chance(SimRandom::MakeKey(SimCombat::RandomPurposeJammer, P.Id, P.LockCount), JamChance))
 				{
 					const FFixVec3 ToLast = P.LastTargetPosition - P.Position;
 					P.bLockLost = true;
 					P.Direction = ToLast.IsZero() ? FFixVec3::UnitX() : ToLast.Normalized();
+					P.LockLostTicks = SimCombat::JammedRelockDelayTicks;
 					++CombatStats.ProjectilesJammed;
 				}
 			}
 		}
 		if (P.bLockLost)
 		{
-			P.Position += P.Direction * Step; // 失去鎖定：直飛到消失，不引爆
+			// 失去鎖定：沿原方向漂飛，不引爆；漂飛 10 秒後重新鎖定離自己最近的敵艦（下一 tick 開始追蹤，並重新擲干擾、誘餌）。
+			// 沒有敵艦時繼續漂飛、每 tick 再找；飛行時間照樣消耗
+			P.Position += P.Direction * Step;
+			if (P.LockLostTicks > 0)
+			{
+				--P.LockLostTicks;
+			}
+			if (P.LockLostTicks == 0)
+			{
+				if (const FSimShip* NewTarget = NearestEnemyTo(P.Position, P.Team))
+				{
+					P.bLockLost = false;
+					P.TargetShipId = NewTarget->Id;
+					P.LastTargetPosition = NewTarget->Position;
+					P.bJamChecked = false;
+					P.bDecoyChecked = false;
+					++P.LockCount;
+					++CombatStats.ProjectilesRelocked;
+				}
+			}
 			if (--P.TicksLeft <= 0)
 			{
 				++CombatStats.ProjectilesExpired;
