@@ -301,9 +301,11 @@ bool FSimDeterminismGoldenTest::RunTest(const FString& Parameters)
 	//            同日再因加入電磁脈衝炮癱瘓（狀態納入校驗碼、場景加入電磁脈衝炮）更新為 0xa28204f16bed1699（提交 3db9d4e）；
 	//            同日再因加入干擾器、誘餌、牽引光束（裝備狀態與導彈失去鎖定納入校驗碼、場景加入追蹤導彈與三種裝備）更新為 0x39fd666f5990c34a。
 	// 2026-12-02 第二台因雷射、點防改為半球射角（船身四面各自選目標；場景的點防設為點防類別）、導彈被干擾 10 秒後重新鎖定最近的敵艦
-	//            （LockLostTicks、LockCount 納入校驗碼）而更新。
+	//            （LockLostTicks、LockCount 納入校驗碼）而更新為 0x60966a3c3b33888e（提交 7408006）；
+	//            同日再因「漂飛不消耗飛行時間、最多重新鎖定 10 次」更新為 0x0d288adfcd5f141c；
+	//            同日再因「發射器一次齊射改為每 0.4 秒射出一枚」（SalvoLeft／SalvoTimer／SalvoTargetId 納入校驗碼）更新。
 	//            第一台 pull 後必須跑出相同的值，才算完成跨電腦驗證。
-	constexpr uint64 Golden = 0x60966a3c3b33888eull;
+	constexpr uint64 Golden = 0x637d537f0a313b4full;
 	const uint64 Actual = RunScript(1200).Last();
 	if (Actual != Golden)
 	{

@@ -17,7 +17,13 @@
 //
 // 導彈被干擾後重新鎖定（2026-12-02 決定）：失去鎖定的導彈漂飛 10 秒後，自動鎖定離自己最近的敵艦繼續追蹤；
 // 新的鎖定會再擲一次干擾、誘餌，所以可能再次失去鎖定，如此反覆直到命中、被攔截或飛行時間用完。
-// 飛行時間（射程 × 1.5 ÷ 彈速）照舊計算，漂飛期間也會消耗。
+// 飛行時間（射程 × 1.5 ÷ 彈速）只在追蹤時消耗，漂飛期間不算（使用者同日決定）。
+// 保險：最多重新鎖定 MaxJammedRelocks（10）次，之後再被干擾、或要重新鎖定時沒有敵艦，就自毀（不引爆）。
+//
+// 發射器逐枚射出（2026-12-02 決定）：導彈、魚雷的一次齊射（發射單元數 N 枚）不再同時射出，
+// 而是每 0.4 秒（LauncherReleaseIntervalTicks）射出一枚，輪流使用各發射口；彈藥在每枚射出時扣除。
+// 冷卻從齊射開始時起算；齊射還沒射完時不會開始下一次齊射（N × 0.4 秒超過冷卻的武器，等於連續發射）。
+// 每枚射向齊射的目標；目標已被擊毀時改打目前的目標（指定目標在射程內優先，否則射程內最近的敵艦），都沒有就等待。
 #pragma once
 
 #include "SimWorld.h"
@@ -69,8 +75,17 @@ namespace SimCombat
 	/** 導彈／魚雷最長飛行時間 = 射程 × 1.5 ÷ 彈速。 */
 	inline FFix ProjectileLifetimeRangeFactor() { return FFix::FromRatio(3, 2); }
 
-	/** 導彈被干擾失去鎖定後，漂飛多久才重新鎖定最近的敵艦（10 秒）。 */
+	/** 導彈被干擾失去鎖定後，漂飛多久才重新鎖定最近的敵艦（10 秒；漂飛不消耗飛行時間）。 */
 	constexpr int32 JammedRelockDelayTicks = 10 * FSimWorld::TicksPerSecond;
+
+	/**
+	 * 一枚導彈最多重新鎖定幾次；之後再被干擾，漂飛 10 秒後自毀（不引爆）。
+	 * 漂飛不消耗飛行時間，沒有上限時「一鎖定就被干擾」的導彈會永遠不消失。干擾機率 0.3 時連續 11 次被干擾約百萬分之二。
+	 */
+	constexpr int32 MaxJammedRelocks = 10;
+
+	/** 發射器一次齊射中，相鄰兩枚射出的間隔（0.4 秒）。 */
+	constexpr int32 LauncherReleaseIntervalTicks = FSimWorld::TicksPerSecond * 2 / 5;
 
 	/** 點防武器：有點防命中率（彈鏈點防 DD、兼任能量點防的輕雷射 LL）。射程內有敵方導彈／魚雷時優先攔截。 */
 	inline bool IsPointDefenseCapable(const FSimWeaponSpec& W)

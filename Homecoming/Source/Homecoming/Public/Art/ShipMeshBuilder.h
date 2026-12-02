@@ -54,10 +54,21 @@ struct FHardpoint
 	int32 FiringHoles = 1;                // 球上的射擊孔數
 };
 
+/** 導彈／魚雷的發射口（畫面層：導彈從這裡射出）。 */
+struct FLaunchPort
+{
+	FString Weapon;                       // 武器程式ID
+	FVector Pos = FVector::ZeroVector;    // 出口位置：垂直發射孔 = 孔口；外掛發射架 = 前端
+	FVector Dir = FVector::UpVector;      // 射出方向：垂直發射孔 = 船殼朝外；外掛發射架 = 船頭
+	double Diameter = 1;
+	bool bRack = false;                   // 外掛發射架
+};
+
 struct HOMECOMING_API FShipModel
 {
 	FArtMesh Parts[static_cast<int32>(EShipMeshPart::Count)];
 	TArray<FHardpoint> Hardpoints;
+	TArray<FLaunchPort> LaunchPorts;
 
 	FArtMesh& Part(EShipMeshPart P) { return Parts[static_cast<int32>(P)]; }
 	const FArtMesh& Part(EShipMeshPart P) const { return Parts[static_cast<int32>(P)]; }

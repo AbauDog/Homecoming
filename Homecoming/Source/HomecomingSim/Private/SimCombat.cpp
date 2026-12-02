@@ -135,13 +135,14 @@ int32 FSimWorld::FirePointDefense(const FSimShip& Ship, int32 Slot, const FSimWe
 		const FFix Chance = Best->bTorpedo ? Spec.PDHitChanceVsTorpedo : Spec.PDHitChanceVsMissile;
 		const uint64 Key = SimRandom::MakeKey(SimCombat::RandomPurposePointDefense, Ship.Id, Slot * 65536 + Fired);
 		const bool bHit = Random.Chance(Key, Chance);
-		FireEvents.Add({ ESimFireEventKind::PointDefense, Ship.Team, Ship.Id, Ship.Weapons[Slot].WeaponIndex, Ship.Position, Best->Position, 1, bHit });
+		FireEvents.Add({ ESimFireEventKind::PointDefense, Ship.Team, Ship.Id, Ship.Weapons[Slot].WeaponIndex, Ship.Position, Best->Position, 1, bHit, Best->Id });
 		if (bHit)
 		{
 			Best->HitPoints -= Spec.Damage; // 命中後累積傷害 ≥ 耐久才擊毀
 			if (Best->HitPoints.Raw <= 0)
 			{
 				++CombatStats.ProjectilesIntercepted;
+				FireEvents.Add({ ESimFireEventKind::Intercepted, Best->Team, Best->OwnerShipId, Best->WeaponIndex, Best->Position, Best->Position, 1, true, Best->Id });
 			}
 		}
 	}
@@ -210,12 +211,59 @@ void FSimWorld::ResolveCombat()
 		const FFix AssignedDist = Assigned ? (Assigned->Position - Ship.Position).Length() : FFix::Zero();
 		const uint32 AssignedFaces = Assigned ? Frame.FacesCovering(Assigned->Position - Ship.Position) : 0u;
 
+		// 射出一枚導彈／魚雷（從船的中心出發；畫面上從發射口射出）
+		auto LaunchOne = [this, &Ship, &Launched](FSimWeaponState& W, const FSimWeaponSpec& Spec, const FSimShip& Target)
+		{
+			const int32 Lifetime = static_cast<int32>((Spec.Range * SimCombat::ProjectileLifetimeRangeFactor() / Spec.ProjectileSpeed).Raw * TicksPerSecond >> FFix::FracBits) + 1;
+			FSimProjectile& P = Launched.AddDefaulted_GetRef();
+			P.Id = NextProjectileId++;
+			P.Team = Ship.Team;
+			P.OwnerShipId = Ship.Id;
+			P.WeaponIndex = W.WeaponIndex;
+			P.TargetShipId = Target.Id;
+			P.Position = Ship.Position;
+			P.LastTargetPosition = Target.Position;
+			P.HitPoints = Spec.HitPoints; // Excel 武器明細「耐久」
+			P.TicksLeft = Lifetime;
+			P.bTorpedo = SimCombat::IsTorpedo(Spec);
+			++CombatStats.ProjectilesLaunched;
+			if (W.Ammo != SimUnlimitedAmmo)
+			{
+				--W.Ammo;
+			}
+		};
+
 		for (int32 Slot = 0; Slot < Ship.Weapons.Num(); ++Slot)
 		{
 			FSimWeaponState& W = Ship.Weapons[Slot];
 			if (W.Cooldown > 0)
 			{
 				--W.Cooldown;
+			}
+			if (W.SalvoLeft > 0)
+			{
+				// 齊射進行中（發射器逐枚射出）：到時間就射下一枚；射完之前不開始新的齊射
+				if (W.SalvoTimer > 0)
+				{
+					--W.SalvoTimer;
+				}
+				if (W.SalvoTimer == 0)
+				{
+					const FSimWeaponSpec& Spec = SpecTable.Weapons[W.WeaponIndex];
+					const FSimShip* Target = FindShip(W.SalvoTargetId);
+					if (!Target)
+					{
+						Target = (Assigned && AssignedDist <= Spec.Range) ? Assigned : (Nearest && NearestDist <= Spec.Range) ? Nearest : nullptr;
+					}
+					if (Target) // 沒有目標：等到有目標再射
+					{
+						LaunchOne(W, Spec, *Target);
+						--W.SalvoLeft;
+						W.SalvoTimer = W.SalvoLeft > 0 ? SimCombat::LauncherReleaseIntervalTicks : 0;
+						W.SalvoTargetId = W.SalvoLeft > 0 ? Target->Id : 0;
+					}
+				}
+				continue;
 			}
 			if (W.Cooldown > 0 || W.Ammo == 0)
 			{
@@ -266,7 +314,7 @@ void FSimWorld::ResolveCombat()
 				for (int32 V = 0; V < NumVolleys; ++V)
 				{
 					Hits.Add({ VolleyTarget[V]->Id, W.WeaponIndex, VolleyShots[V] });
-					FireEvents.Add({ ESimFireEventKind::DirectFire, Ship.Team, Ship.Id, W.WeaponIndex, Ship.Position, VolleyTarget[V]->Position, VolleyShots[V], true });
+					FireEvents.Add({ ESimFireEventKind::DirectFire, Ship.Team, Ship.Id, W.WeaponIndex, Ship.Position, VolleyTarget[V]->Position, VolleyShots[V], true, VolleyTarget[V]->Id });
 					Fired += VolleyShots[V];
 				}
 			}
@@ -288,29 +336,18 @@ void FSimWorld::ResolveCombat()
 				else if (SimCombat::IsDirectFireAntiShip(Spec))
 				{
 					Hits.Add({ Target->Id, W.WeaponIndex, MaxShots });
-					FireEvents.Add({ ESimFireEventKind::DirectFire, Ship.Team, Ship.Id, W.WeaponIndex, Ship.Position, Target->Position, MaxShots, true });
+					FireEvents.Add({ ESimFireEventKind::DirectFire, Ship.Team, Ship.Id, W.WeaponIndex, Ship.Position, Target->Position, MaxShots, true, Target->Id });
 					Fired = MaxShots;
 				}
 				else if (SimCombat::IsLauncher(Spec))
 				{
-					const bool bTorpedo = SimCombat::IsTorpedo(Spec);
-					const int32 Lifetime = static_cast<int32>((Spec.Range * SimCombat::ProjectileLifetimeRangeFactor() / Spec.ProjectileSpeed).Raw * TicksPerSecond >> FFix::FracBits) + 1;
-					for (int32 s = 0; s < MaxShots; ++s)
-					{
-						FSimProjectile& P = Launched.AddDefaulted_GetRef();
-						P.Id = NextProjectileId++;
-						P.Team = Ship.Team;
-						P.OwnerShipId = Ship.Id;
-						P.WeaponIndex = W.WeaponIndex;
-						P.TargetShipId = Target->Id;
-						P.Position = Ship.Position;
-						P.LastTargetPosition = Target->Position;
-						P.HitPoints = Spec.HitPoints; // Excel 武器明細「耐久」
-						P.TicksLeft = Lifetime;
-						P.bTorpedo = bTorpedo;
-					}
-					CombatStats.ProjectilesLaunched += MaxShots;
-					Fired = MaxShots;
+					// 齊射開始：第一枚立刻射出，其餘每 0.4 秒一枚（彈藥在每枚射出時扣除）；冷卻從現在起算
+					LaunchOne(W, Spec, *Target);
+					W.SalvoLeft = MaxShots - 1;
+					W.SalvoTimer = W.SalvoLeft > 0 ? SimCombat::LauncherReleaseIntervalTicks : 0;
+					W.SalvoTargetId = W.SalvoLeft > 0 ? Target->Id : 0;
+					W.Cooldown = Spec.CooldownTicks;
+					continue;
 				}
 				// 其他（點防專用但沒有目標、單位、電磁脈衝炮…）：不開火
 			}
@@ -343,6 +380,7 @@ void FSimWorld::ResolveCombat()
 			{
 				P.TicksLeft = 0; // 改追誘餌：在遠離船艦處無害引爆
 				++CombatStats.ProjectilesDecoyed;
+				FireEvents.Add({ ESimFireEventKind::HarmlessBurst, P.Team, P.OwnerShipId, P.WeaponIndex, P.Position, P.Position, 1, true, P.Id });
 				continue;
 			}
 		}
@@ -364,8 +402,8 @@ void FSimWorld::ResolveCombat()
 		}
 		if (P.bLockLost)
 		{
-			// 失去鎖定：沿原方向漂飛，不引爆；漂飛 10 秒後重新鎖定離自己最近的敵艦（下一 tick 開始追蹤，並重新擲干擾、誘餌）。
-			// 沒有敵艦時繼續漂飛、每 tick 再找；飛行時間照樣消耗
+			// 失去鎖定：引擎熄火沿原方向漂飛，不引爆、不消耗飛行時間；漂飛 10 秒後重新鎖定離自己最近的敵艦
+			// （下一 tick 開始追蹤，並重新擲干擾、誘餌）。已重新鎖定 MaxJammedRelocks 次、或沒有敵艦時自毀（不引爆）
 			P.Position += P.Direction * Step;
 			if (P.LockLostTicks > 0)
 			{
@@ -373,7 +411,8 @@ void FSimWorld::ResolveCombat()
 			}
 			if (P.LockLostTicks == 0)
 			{
-				if (const FSimShip* NewTarget = NearestEnemyTo(P.Position, P.Team))
+				const FSimShip* NewTarget = P.LockCount < SimCombat::MaxJammedRelocks ? NearestEnemyTo(P.Position, P.Team) : nullptr;
+				if (NewTarget)
 				{
 					P.bLockLost = false;
 					P.TargetShipId = NewTarget->Id;
@@ -383,10 +422,12 @@ void FSimWorld::ResolveCombat()
 					++P.LockCount;
 					++CombatStats.ProjectilesRelocked;
 				}
-			}
-			if (--P.TicksLeft <= 0)
-			{
-				++CombatStats.ProjectilesExpired;
+				else
+				{
+					P.TicksLeft = 0;
+					++CombatStats.ProjectilesExpired;
+					FireEvents.Add({ ESimFireEventKind::HarmlessBurst, P.Team, P.OwnerShipId, P.WeaponIndex, P.Position, P.Position, 1, true, P.Id });
+				}
 			}
 			continue;
 		}

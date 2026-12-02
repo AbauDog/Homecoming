@@ -547,6 +547,7 @@ FShipModel ShipMeshBuilder::Build(const FShipArtShip& Ship, const FShipArtTable&
 		double D = 0;         // 球、孔、發射架的直徑
 		double Len = 0;       // 沿船身方向佔用的長度
 		FHardpoint Point;     // 球、長錐
+		FString Weapon;       // 孔、發射架的武器ID（發射口）
 	};
 	TArray<FItem> Items;
 	for (const FShipArtMount& Mt : Art.Mounts)
@@ -593,6 +594,7 @@ FShipModel ShipMeshBuilder::Build(const FShipArtShip& Ship, const FShipArtTable&
 			for (int32 i = 0; i < Mt.Visible; ++i)
 			{
 				FItem& It = Items.Add_GetRef({ EItem::Hole });
+				It.Weapon = Mt.Weapon;
 				It.D = HoleDiameterFraction(WA->Size) * M;
 				It.Len = 1.4 * It.D;
 			}
@@ -601,6 +603,7 @@ FShipModel ShipMeshBuilder::Build(const FShipArtShip& Ship, const FShipArtTable&
 			for (int32 i = 0; i < Mt.Racks; ++i)
 			{
 				FItem& It = Items.Add_GetRef({ EItem::Rack });
+				It.Weapon = Mt.Weapon;
 				It.D = RackDiameterFraction(WA->Size) * M;
 				It.Len = FMath::Min(4.3 * It.D, 0.3 * Span);
 			}
@@ -649,6 +652,7 @@ FShipModel ShipMeshBuilder::Build(const FShipArtShip& Ship, const FShipArtTable&
 			Surface(Center, Deg, Pos, N);
 			Frustum(Fit, Pos - N * 0.01 * M, N, 0.016 * M, 0.62 * It.D, 0.62 * It.D, 12, false, true, FVector::ForwardVector);  // 孔緣
 			Frustum(Dark, Pos - N * 0.01 * M, N, 0.02 * M, 0.5 * It.D, 0.5 * It.D, 12, false, true, FVector::ForwardVector);   // 孔
+			Model.LaunchPorts.Add({ It.Weapon, Pos + N * 0.01 * M, N, It.D, false });
 			break;
 		case EItem::Rack:
 		{
@@ -658,6 +662,7 @@ FShipModel ShipMeshBuilder::Build(const FShipArtShip& Ship, const FShipArtTable&
 			const FVector C = Pos + N * (0.5 * It.D) - FVector::ForwardVector * (0.5 * It.Len);
 			Frustum(Fit, C, FVector::ForwardVector, TubeLen, 0.5 * It.D, 0.5 * It.D, 10, true, false);
 			Frustum(Fit, C + FVector::ForwardVector * TubeLen, FVector::ForwardVector, 0.6 * It.D, 0.5 * It.D, 0.0, 10, false, false);
+			Model.LaunchPorts.Add({ It.Weapon, C + FVector::ForwardVector * (TubeLen + 0.6 * It.D), FVector::ForwardVector, It.D, true }); // 前端尖點
 			break;
 		}
 		}
@@ -736,6 +741,11 @@ FShipModel ShipMeshBuilder::Build(const FShipArtShip& Ship, const FShipArtTable&
 		P.Pos *= Scale;
 		P.Size *= Scale;
 		P.Radius *= Scale;
+	}
+	for (FLaunchPort& Port : Model.LaunchPorts)
+	{
+		Port.Pos *= Scale;
+		Port.Diameter *= Scale;
 	}
 	return Model;
 }

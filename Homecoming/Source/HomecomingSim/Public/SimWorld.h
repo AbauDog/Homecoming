@@ -16,6 +16,9 @@ struct FSimWeaponState
 	int32 Count = 0;                // 發射單元數：每次齊射 Count 發
 	int32 Ammo = 0;                 // 剩餘彈藥；SimUnlimitedAmmo = 無限
 	int32 Cooldown = 0;             // 距離下次可開火的 tick 數（0 = 可開火）
+	int32 SalvoLeft = 0;            // 發射器：這次齊射還沒射出的枚數（每 SimCombat::LauncherReleaseIntervalTicks 射出一枚）
+	int32 SalvoTimer = 0;           // 發射器：距離下一枚射出的 tick 數
+	int32 SalvoTargetId = 0;        // 發射器：這次齊射的目標（被擊毀時改打目前的目標）
 };
 
 /**
@@ -125,7 +128,7 @@ struct FSimProjectile
 	FFixVec3 Position;
 	FFixVec3 LastTargetPosition; // 目標被擊毀後，飛到這裡引爆
 	FFix HitPoints;              // 被點防命中時扣除；≤ 0 即被攔截
-	int32 TicksLeft = 0;         // 剩餘飛行時間；歸零就消失（不引爆）
+	int32 TicksLeft = 0;         // 剩餘飛行時間（失去鎖定漂飛時不消耗）；歸零就消失（不引爆）
 	bool bTorpedo = false;       // 點防對魚雷、導彈的命中率不同
 	bool bLockLost = false;      // 被干擾器干擾而失去鎖定：沿原方向漂飛，不引爆、點防不理會；LockLostTicks 後重新鎖定最近的敵艦
 	bool bJamChecked = false;    // 這次鎖定已擲過干擾（每次鎖定只擲一次）
@@ -157,6 +160,8 @@ enum class ESimFireEventKind : uint8
 	PointDefense,  // 點防射擊導彈／魚雷（bHit = 這一發是否命中）
 	Disable,       // 電磁脈衝炮：To = 範圍中心
 	Detonation,    // 導彈／魚雷引爆：To = 引爆點
+	Intercepted,   // 導彈／魚雷被點防擊毀：To = 擊毀位置（WeaponIndex = 導彈／魚雷的武器）
+	HarmlessBurst, // 導彈改追誘餌、或重新鎖定次數用完而自毀：無害爆炸，To = 位置
 };
 
 /**
@@ -173,6 +178,7 @@ struct FSimFireEvent
 	FFixVec3 To;
 	int32 Shots = 1;
 	bool bHit = true;
+	int32 TargetId = 0; // 直射：被打的船（表現層畫護盾／裝甲命中效果用）；點防、攔截、無害爆炸：導彈／魚雷 Id（表現層對準畫面上的位置）；其他 0
 };
 
 enum class ESimCommandType : uint8

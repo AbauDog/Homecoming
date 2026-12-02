@@ -315,6 +315,9 @@ uint64 FSimWorld::Checksum() const
 			H.Add(W.WeaponIndex);
 			H.Add(W.Ammo);
 			H.Add(W.Cooldown);
+			H.Add(W.SalvoLeft);
+			H.Add(W.SalvoTimer);
+			H.Add(W.SalvoTargetId);
 		}
 	}
 	H.Add(NextProjectileId);

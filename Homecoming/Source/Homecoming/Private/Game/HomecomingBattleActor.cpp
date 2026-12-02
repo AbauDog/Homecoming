@@ -3,6 +3,8 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/LineBatchComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/Texture.h"
 #include "GameFramework/PlayerController.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -68,13 +70,19 @@ void AHomecomingBattleActor::RecordTrails()
 			Trail->bLockLost = P.bLockLost;
 			(P.bLockLost ? Trail->LockLostTime : Trail->RelockTime) = TrailClock - static_cast<float>(TickSeconds);
 		}
-		if (bRecordPoint || Trail->Points.Num() == 0)
+		if (bRecordPoint || Trail->Points.Num() == 0 || Launches.Contains(P.Id)) // 剛射出（在轉彎）：每 tick 記錄
 		{
 			// 記錄「上一 tick」的位置：畫面上的導彈在上一 tick 與目前 tick 之間內插，
 			// 若記錄目前位置，最新的點會跑到導彈前面，煙跡最後一段倒著畫、尾焰方向來回翻轉（看起來在抖）
 			const FVector* Prev = ProjectilePrev.Find(P.Id);
-			Trail->Points.Add(Prev ? *Prev : SimToWorld(P.Position));
-			Trail->Times.Add(TrailClock - static_cast<float>(TickSeconds));
+			const float Time = TrailClock - static_cast<float>(TickSeconds);
+			bool bVisible = true;
+			const FVector Pos = ProjectileRenderPos(P.Id, Prev ? *Prev : SimToWorld(P.Position), Time, &bVisible);
+			if (bVisible) // 還沒輪到出口：不記錄
+			{
+				Trail->Points.Add(Pos);
+				Trail->Times.Add(Time);
+			}
 		}
 	}
 	// 淡出完畢的煙跡移除；還在飛的導彈只保留存在時間內的點
@@ -103,26 +111,35 @@ void AHomecomingBattleActor::DrawTrails(float Alpha)
 	for (const TPair<int32, FTrail>& Pair : Trails)
 	{
 		const FTrail& T = Pair.Value;
-		if (T.Points.Num() == 0)
+		if (T.Points.Num() == 0 && !T.bAlive)
 		{
 			continue;
 		}
-		// 還在飛：煙跡接到導彈目前（內插後）的位置；飛行方向 = 這一 tick 的位移方向（穩定，不受記錄點影響）
-		FVector Head = T.Points.Last();
-		float HeadTime = T.Times.Last();
+		// 還在飛：煙跡接到導彈目前（內插後）的位置；飛行方向 = 畫面路徑的方向（不受記錄點影響）
+		FVector Head = T.Points.Num() > 0 ? T.Points.Last() : FVector::ZeroVector;
+		float HeadTime = T.Times.Num() > 0 ? T.Times.Last() : TrailClock;
 		FVector FlightDir = FVector::ZeroVector;
 		if (T.bAlive)
 		{
 			const FVector* Curr = ProjectileCurr.Find(Pair.Key);
 			const FVector* Prev = ProjectilePrev.Find(Pair.Key);
+			if (!Curr && T.Points.Num() == 0)
+			{
+				continue;
+			}
 			if (Curr)
 			{
-				Head = Prev ? FMath::Lerp(*Prev, *Curr, Alpha) : *Curr;
-				HeadTime = TrailClock;
-				if (Prev)
+				bool bVisible = true;
+				Head = ProjectileRenderPos(Pair.Key, Prev ? FMath::Lerp(*Prev, *Curr, Alpha) : *Curr, TrailClock, &bVisible);
+				if (!bVisible)
 				{
-					FlightDir = (*Curr - *Prev).GetSafeNormal();
+					continue; // 還沒輪到出口
 				}
+				HeadTime = TrailClock;
+				// 飛行方向：畫面上的路徑（含出口路徑、規避位移）半 tick 前 → 現在
+				const FVector SimBack = Prev ? FMath::Lerp(*Prev, *Curr, Alpha - 0.5f) : *Curr;
+				const FVector Back = ProjectileRenderPos(Pair.Key, SimBack, TrailClock - 0.5f * static_cast<float>(TickSeconds));
+				FlightDir = (Head - Back).GetSafeNormal();
 			}
 		}
 		const float CmPerPixel = ThicknessForPixels(Head, 1.f);
@@ -144,26 +161,172 @@ void AHomecomingBattleActor::DrawTrails(float Alpha)
 		}
 		if (T.bAlive)
 		{
-			DrawSegment(T.Points.Last(), Head, HeadTime);
+			if (T.Points.Num() > 0)
+			{
+				DrawSegment(T.Points.Last(), Head, HeadTime);
+			}
 			if (T.bLockLost)
 			{
 				continue; // 被干擾失去鎖定：引擎熄火，不畫尾焰（直飛到壽命結束、不引爆）
 			}
 			// 尾焰：飛行方向的反方向，外焰橘色、內焰黃白色，長度輕微閃爍（±6%）
 			FVector Dir = -FlightDir;
-			if (Dir.IsNearlyZero())
+			if (Dir.IsNearlyZero() && T.Points.Num() > 0)
 			{
 				Dir = (T.Points.Last() - Head).GetSafeNormal(); // 剛發射（還沒有上一 tick）：用記錄點
 			}
 			if (!Dir.IsNearlyZero())
 			{
 				const float Flicker = 0.94f + 0.06f * FMath::Sin(TrailClock * 55.f + Pair.Key * 1.7f);
-				const float Len = T.FlameLengthCm * Flicker;
+				float Len = T.FlameLengthCm * Flicker;
+				if (const FLaunchFx* L = Launches.Find(Pair.Key))
+				{
+					Len *= 0.3f + 0.7f * FMath::Clamp((TrailClock - L->Born) / L->Duration, 0.f, 1.f); // 剛出口還慢：尾焰較短
+				}
 				EffectLines->DrawLine(Head, Head + Dir * Len, FlameOuter, SDPG_World, CmPerPixel * T.FlamePixels, 1000.f);
 				EffectLines->DrawLine(Head, Head + Dir * Len * 0.5f, FlameCore, SDPG_World, CmPerPixel * T.FlamePixels * 0.5f, 1000.f);
 			}
 		}
 	}
+}
+
+void AHomecomingBattleActor::StartLaunch(const FSimProjectile& P)
+{
+	FShipVisual* V = Ships.Find(P.OwnerShipId);
+	if (!V)
+	{
+		return;
+	}
+	TArray<int32, TInlineAllocator<8>> Ports;
+	for (int32 i = 0; i < V->Launchers.Num(); ++i)
+	{
+		if (V->Launchers[i].WeaponIndex == P.WeaponIndex)
+		{
+			Ports.Add(i);
+		}
+	}
+	if (Ports.Num() == 0)
+	{
+		return; // 沒有暫代模型（圓錐）或外觀資料沒有這種武器：照模擬從船中心出發
+	}
+	int32& Next = V->NextLauncher.FindOrAdd(P.WeaponIndex);
+	const FShipVisual::FLauncher& L = V->Launchers[Ports[Next++ % Ports.Num()]];
+	FLaunchFx& F = Launches.Add(P.Id);
+	F.ShipId = P.OwnerShipId;
+	F.LocalPos = L.LocalPos;
+	F.LocalDir = L.LocalDir;
+	F.LastShipPos = V->CurrPos;
+	F.LastShipRot = V->CurrRot;
+	// 齊射在模擬中已逐枚射出（每 0.4 秒一枚）：出現就出口；魚雷推出較慢、轉向較久
+	F.Born = TrailClock;
+	F.Duration = P.bTorpedo ? 1.4f : 1.f;
+	F.EjectCmPerSec = P.bTorpedo ? 2500.f : 4000.f;
+	F.PortDiameterCm = L.DiameterCm;
+	F.bRack = L.bRack;
+}
+
+void AHomecomingBattleActor::UpdateWeave(const FSimProjectile& P, const FVector& Pos, const FVector* Last)
+{
+	FWeaveState* S = Weaves.Find(P.Id);
+	if (!S)
+	{
+		S = &Weaves.Add(P.Id);
+		FRandomStream R(P.Id * 7919 + 17); // 依導彈 Id 固定（純表現）
+		for (int32 a = 0; a < 2; ++a)
+		{
+			S->Freq[a * 2] = R.FRandRange(0.25f, 0.55f);     // 主要擺動：2～4 秒一個來回
+			S->Freq[a * 2 + 1] = R.FRandRange(0.6f, 1.0f);   // 次要抖動（太快的話煙跡每 0.1 秒一個記錄點會看出折角）
+			S->Phase[a * 2] = R.FRandRange(0.f, 2.f * PI);
+			S->Phase[a * 2 + 1] = R.FRandRange(0.f, 2.f * PI);
+		}
+		S->AmplitudeCm = (P.bTorpedo ? 10.f : 22.f) * 100.f; // 魚雷較笨重，擺幅小
+		S->TimeCurr = TrailClock;
+	}
+	// 兩軸：垂直於飛行方向；沿用上一 tick 的軸投影到新的垂直面（轉彎時連續變化）
+	const FVector Dir = Last ? (Pos - *Last).GetSafeNormal() : FVector::ZeroVector;
+	if (!Dir.IsNearlyZero())
+	{
+		FVector Side = S->Side - Dir * FVector::DotProduct(S->Side, Dir);
+		if (Side.SizeSquared() < 0.01f)
+		{
+			Side = FVector::CrossProduct(FVector::UpVector, Dir);
+			if (Side.SizeSquared() < 0.01f) { Side = FVector::CrossProduct(FVector::ForwardVector, Dir); }
+		}
+		S->Side = Side.GetSafeNormal();
+		S->Lift = FVector::CrossProduct(Dir, S->Side).GetSafeNormal();
+	}
+	// 幅度：追蹤中 = 依距目標遠近（600 公尺外全幅、80 公尺內 0）；失去鎖定 = 0
+	float Desired = 0.f;
+	if (!P.bLockLost)
+	{
+		const FShipVisual* Target = Ships.Find(P.TargetShipId);
+		const FVector TargetPos = Target ? Target->CurrPos : SimToWorld(P.LastTargetPosition);
+		Desired = FMath::Clamp((FVector::Dist(Pos, TargetPos) - 8000.f) / 52000.f, 0.f, 1.f);
+	}
+	constexpr float MaxStep = 1.f * static_cast<float>(TickSeconds); // 每秒最多變化 1
+	S->EnvPrev = S->EnvCurr;
+	S->TimePrev = S->TimeCurr;
+	S->EnvCurr = S->EnvCurr + FMath::Clamp(Desired - S->EnvCurr, -MaxStep, MaxStep);
+	S->TimeCurr = TrailClock;
+}
+
+FVector AHomecomingBattleActor::WeaveOffset(int32 Id, float Time) const
+{
+	const FWeaveState* S = Weaves.Find(Id);
+	if (!S)
+	{
+		return FVector::ZeroVector;
+	}
+	const float Span = S->TimeCurr - S->TimePrev;
+	const float Env = Span > 0.f ? FMath::Lerp(S->EnvPrev, S->EnvCurr, FMath::Clamp((Time - S->TimePrev) / Span, 0.f, 1.f)) : S->EnvCurr;
+	if (Env <= 0.f)
+	{
+		return FVector::ZeroVector;
+	}
+	auto Wave = [S, Time](int32 i)
+	{
+		return 0.7f * FMath::Sin(2.f * PI * S->Freq[i] * Time + S->Phase[i]) + 0.3f * FMath::Sin(2.f * PI * S->Freq[i + 1] * Time + S->Phase[i + 1]);
+	};
+	return (S->Side * Wave(0) + S->Lift * Wave(2)) * (S->AmplitudeCm * Env);
+}
+
+FVector AHomecomingBattleActor::ProjectileRenderPos(int32 Id, const FVector& InSimPos, float Time, bool* bOutVisible) const
+{
+	if (bOutVisible)
+	{
+		*bOutVisible = true;
+	}
+	const FVector SimPos = InSimPos + WeaveOffset(Id, Time); // 規避位移
+	const FLaunchFx* L = Launches.Find(Id);
+	if (!L)
+	{
+		return SimPos;
+	}
+	const float Age = Time - L->Born;
+	if (Age >= L->Duration)
+	{
+		return SimPos;
+	}
+	FVector ShipPos = L->LastShipPos;
+	FQuat ShipRot = L->LastShipRot;
+	if (const FShipVisual* V = Ships.Find(L->ShipId))
+	{
+		ShipPos = V->RenderPos;
+		ShipRot = V->RenderRot;
+	}
+	const FVector Port = ShipPos + ShipRot.RotateVector(L->LocalPos);
+	if (Age < 0.f)
+	{
+		if (bOutVisible)
+		{
+			*bOutVisible = false;
+		}
+		return Port;
+	}
+	// 出口路徑（跟著船移動）：沿發射口方向等速推出；權重平滑地由 0 → 1 轉到模擬位置（結束時速度與模擬一致）
+	const FVector Eject = Port + ShipRot.RotateVector(L->LocalDir) * (L->EjectCmPerSec * Age);
+	const float U = Age / L->Duration;
+	return FMath::Lerp(Eject, SimPos, U * U * (3.f - 2.f * U));
 }
 
 float AHomecomingBattleActor::ThicknessForPixels(const FVector& At, float Pixels) const
@@ -240,6 +403,14 @@ UProceduralMeshComponent* AHomecomingBattleActor::CreateShipModel(const FString&
 
 void AHomecomingBattleActor::CreateTurrets(FShipVisual& V, const FShipModel& Model)
 {
+	for (const FLaunchPort& L : Model.LaunchPorts)
+	{
+		const int32 WeaponIndex = Table.Weapons.IndexOfByPredicate([&L](const FSimWeaponSpec& W) { return W.Id == L.Weapon; });
+		if (WeaponIndex != INDEX_NONE)
+		{
+			V.Launchers.Add({ WeaponIndex, L.Pos, L.Dir, static_cast<float>(L.Diameter), L.bRack });
+		}
+	}
 	for (const FHardpoint& P : Model.Hardpoints)
 	{
 		const int32 WeaponIndex = Table.Weapons.IndexOfByPredicate([&P](const FSimWeaponSpec& W) { return W.Id == P.Weapon; });
@@ -448,7 +619,16 @@ void AHomecomingBattleActor::QueueFireEffects()
 	for (const FSimFireEvent& E : Runner.GetWorld().GetFireEventsLastTick())
 	{
 		const FSimWeaponSpec& W = Table.Weapons[E.WeaponIndex];
-		const FVector From = SimToWorld(E.From), To = SimToWorld(E.To);
+		const FVector From = SimToWorld(E.From);
+		FVector To = SimToWorld(E.To);
+		if (E.Kind == ESimFireEventKind::PointDefense || E.Kind == ESimFireEventKind::Intercepted || E.Kind == ESimFireEventKind::HarmlessBurst)
+		{
+			// 導彈畫面上有出口路徑、規避位移：點防光束與爆炸對準畫面上的導彈（上一個畫面的位置）
+			if (const FVector* Shown = ProjectileShown.Find(E.TargetId))
+			{
+				To = *Shown;
+			}
+		}
 		const FLinearColor& TeamLaser = LaserColors[FMath::Clamp(E.Team, 0, 1)];
 		switch (E.Kind)
 		{
@@ -464,6 +644,7 @@ void AHomecomingBattleActor::QueueFireEffects()
 			const float Life = bEnergy ? (bHeavy ? 0.35f : 0.15f) : 0.25f;
 			FShipVisual* V = TurretsOf(E.ShooterId, E.WeaponIndex, Group);
 			KeepFacing(V, W, To, Group);
+			const int32 FirstBeam = BeamFx.Num();
 			if (Group.Num() > 0)
 			{
 				// 一次齊射：這組（看得到目標）的每座代表砲台各射一道（最多到實際發數），發射時間錯開
@@ -475,7 +656,17 @@ void AHomecomingBattleActor::QueueFireEffects()
 			}
 			else
 			{
-				AddBeam(From, To, Color, Pixels, Life, false);
+				AddBeam(From, To, Color, Pixels, Life, false, E.ShooterId);
+			}
+			// 命中效果（光束射出時才畫）：能量武器打在還有護盾的目標 = 護盾；否則（實體武器、護盾已破）= 裝甲。
+			// 以本 tick 結束後的護盾判斷：這一 tick 打穿護盾的算裝甲
+			const FSimShip* TargetSim = Runner.GetWorld().FindShip(E.TargetId);
+			const bool bShieldHit = bEnergy && TargetSim && TargetSim->Shield.Raw > 0;
+			for (int32 b = FirstBeam; b < BeamFx.Num(); ++b)
+			{
+				BeamFx[b].TargetShipId = E.TargetId;
+				BeamFx[b].Impact = E.TargetId != 0 ? (bShieldHit ? 1 : 2) : 0;
+				BeamFx[b].bHeavyImpact = bHeavy || !bEnergy;
 			}
 			break;
 		}
@@ -507,7 +698,18 @@ void AHomecomingBattleActor::QueueFireEffects()
 			break;
 		}
 		case ESimFireEventKind::Detonation:
-			QueueBurst(To, FMath::Max(W.DamageRadius.ToDoubleForDisplay(), 5.0 * VisualScale) * 100.0, FLinearColor(1.f, 0.55f, 0.15f) * 2.f, 0.5f);
+		{
+			// 引爆：火球（範圍半徑 × 0.7，至少 3 公尺 × 顯示倍率）＋火花；大的（反艦導彈、魚雷）有閃光。圓環 = 傷害範圍
+			const float BlastM = W.DamageRadius.ToDoubleForDisplay();
+			const float FireM = FMath::Max(BlastM * 0.7f, 3.f * VisualScale);
+			SpawnExplosion(To, FireM * 100.f, FMath::Clamp(FMath::RoundToInt(FireM / 3.f), 6, 24), FireM >= 10.f);
+			QueueBurst(To, FMath::Max(BlastM, 5.f * VisualScale) * 100.f, FLinearColor(1.f, 0.55f, 0.15f) * 2.f, 0.5f);
+			break;
+		}
+		case ESimFireEventKind::Intercepted:
+		case ESimFireEventKind::HarmlessBurst:
+			// 被點防擊毀、改追誘餌、自毀：小爆炸（魚雷較大）
+			SpawnExplosion(To, (W.Category == ESimWeaponCategory::Torpedo ? 5.f : 2.5f) * VisualScale * 100.f, 4, false);
 			break;
 		}
 	}
@@ -1192,6 +1394,11 @@ void AHomecomingBattleActor::StartPendingBeams()
 			continue;
 		}
 		B.bStarted = true;
+		if (B.Impact != 0)
+		{
+			const FShipVisual* Shooter = Ships.Find(B.ShooterId);
+			SpawnImpact(B.TargetShipId, Shooter ? Shooter->RenderPos : B.From, B.To, B.Impact == 1, B.bHeavyImpact);
+		}
 		if (B.TurretIndex == INDEX_NONE)
 		{
 			continue;
@@ -1262,9 +1469,491 @@ void AHomecomingBattleActor::DrawEffects(float Alpha)
 			BurstFx.RemoveAtSwap(i);
 			continue;
 		}
+		if (T < 0.f)
+		{
+			continue; // 延遲（船艦連環爆炸的衝擊波）
+		}
 		const float Tc = FMath::Clamp(T, 0.f, 1.f);
 		DrawRing(B.Center, B.RadiusCm * (0.3f + 0.7f * Tc), B.Color * (1.f - Tc * 0.9f), ThicknessForPixels(B.Center, 1.5f));
 		B.bDrawn = true;
+	}
+	UpdateDamageEffects();
+	UpdateExplosions();
+}
+
+void AHomecomingBattleActor::SpawnExplosion(const FVector& Center, float RadiusCm, int32 NumSparks, bool bFlash, const FVector& DriftCmPerSec, float Delay)
+{
+	const float Born = TrailClock + Delay;
+	const float RadiusM = RadiusCm / 100.f;
+	const float Life = FMath::Clamp(0.45f + RadiusM / 60.f, 0.45f, 2.2f); // 越大燒越久：4 m → 0.5 秒、56 m → 1.4 秒
+	auto AddBlob = [&](const FVector& At, float R, float Start, float L, const FLinearColor& Hot, const FLinearColor& Cool, float Brightness, const FVector& Drift)
+	{
+		FFireBlobFx& B = FireBlobs.AddDefaulted_GetRef();
+		B.Center = At;
+		B.DriftCmPerSec = Drift;
+		B.RadiusCm = R;
+		B.Born = Start;
+		B.Life = L;
+		B.Hot = Hot;
+		B.Cool = Cool;
+		B.Brightness = Brightness;
+	};
+	// 加法混合會疊加：亮度要壓低，顏色才不會全部飽和成白色。
+	// 核心（白熱 → 黃，很快消失）、主火球（黃 → 橘 → 暗紅）、三團偏移的火團（翻滾的外形）、外圍淡光暈（柔化邊緣）
+	AddBlob(Center, RadiusCm * 0.4f, Born, Life * 0.4f, FLinearColor(1.f, 0.8f, 0.45f), FLinearColor(1.f, 0.45f, 0.12f), 1.6f, DriftCmPerSec);
+	AddBlob(Center, RadiusCm * 0.85f, Born, Life, FLinearColor(1.f, 0.45f, 0.1f), FLinearColor(0.4f, 0.06f, 0.015f), 0.7f, DriftCmPerSec);
+	if (RadiusM < 6.f)
+	{
+		// 小爆炸（攔截、誘餌、追蹤導彈）數量很多（開局幾秒內上百個）、畫面上又小：不畫偏移火團，省下元件
+		NumSparks = FMath::Min(NumSparks, 4);
+	}
+	for (int32 k = 0; k < (RadiusM < 6.f ? 0 : 3); ++k)
+	{
+		const FVector Offset = FxRandom.VRand() * RadiusCm * FxRandom.FRandRange(0.3f, 0.6f);
+		AddBlob(Center + Offset, RadiusCm * FxRandom.FRandRange(0.4f, 0.6f), Born + FxRandom.FRand() * 0.15f * Life, Life * FxRandom.FRandRange(0.8f, 1.15f),
+			FLinearColor(1.f, 0.4f, 0.08f), FLinearColor(0.3f, 0.04f, 0.01f), 0.55f, DriftCmPerSec + Offset / Life * 0.5f);
+	}
+	AddBlob(Center, RadiusCm * 1.5f, Born, Life * 0.7f, FLinearColor(1.f, 0.4f, 0.1f), FLinearColor(0.3f, 0.05f, 0.01f), 0.18f, DriftCmPerSec);
+	for (int32 s = 0; s < NumSparks; ++s)
+	{
+		FSparkFx& S = Sparks.AddDefaulted_GetRef();
+		S.Origin = Center;
+		S.VelocityCmPerSec = DriftCmPerSec + FxRandom.VRand() * RadiusCm * FxRandom.FRandRange(2.5f, 5.f);
+		S.Born = Born;
+		S.Life = Life * FxRandom.FRandRange(0.5f, 0.9f);
+		S.LengthCm = RadiusCm * FxRandom.FRandRange(0.25f, 0.45f);
+		S.Color = FLinearColor(1.f, FxRandom.FRandRange(0.55f, 0.85f), 0.3f) * 6.f;
+	}
+	if (bFlash)
+	{
+		if (Flashes.Num() >= MaxFlashLights)
+		{
+			Flashes.RemoveAt(0); // 同時太多：丟掉最舊的
+		}
+		FFlashFx& F = Flashes.AddDefaulted_GetRef();
+		F.Center = Center;
+		F.Born = Born;
+		F.Life = Life * 1.2f;
+		F.PeakCandela = 15.f * RadiusM * RadiusM; // 火球半徑處約 15 勒克斯（主光 6 勒克斯）
+		F.RadiusCm = RadiusCm * 8.f;
+	}
+}
+
+void AHomecomingBattleActor::SpawnShipExplosion(const FShipVisual& V)
+{
+	const float L = FMath::Max(V.LengthCm, 300.f * VisualScale); // 公分（含顯示倍率）
+	const float LM = L / 100.f;
+	const FVector Axis = V.CurrRot.GetForwardVector();
+	const FVector Drift = (V.CurrPos - V.PrevPos) / static_cast<float>(TickSeconds) * 0.5f; // 殘骸帶著船的部分速度
+	const float Chain = FMath::Clamp(LM / 300.f, 0.15f, 1.5f); // 連環爆炸持續秒數：戰鬥機 0.15 秒、主力艦約 1.2 秒
+
+	// 1) 中心先爆一團，蓋住消失的船身
+	SpawnExplosion(V.CurrPos, L * 0.35f, 6, false, Drift);
+	// 2) 沿船身的連環小爆炸
+	const int32 N = FMath::Clamp(FMath::RoundToInt(LM / 25.f), 2, 12);
+	for (int32 i = 0; i < N; ++i)
+	{
+		const FVector At = V.CurrPos + Axis * (FxRandom.FRandRange(-0.45f, 0.45f) * L) + FxRandom.VRand() * (FxRandom.FRand() * 0.12f * L);
+		SpawnExplosion(At, L * FxRandom.FRandRange(0.18f, 0.3f), 4, false, Drift, FxRandom.FRand() * Chain);
+	}
+	// 3) 主爆炸（閃光照亮附近的船）＋衝擊波圓環
+	const float MainDelay = Chain * 0.8f;
+	SpawnExplosion(V.CurrPos + Drift * MainDelay, L * 0.55f, FMath::Clamp(FMath::RoundToInt(LM / 4.f), 12, 40), true, Drift, MainDelay);
+	QueueBurst(V.CurrPos + Drift * MainDelay, L * 0.8f, FLinearColor(1.f, 0.6f, 0.25f) * 2.f, 1.2f);
+	BurstFx.Last().Born += MainDelay;
+}
+
+UStaticMeshComponent* AHomecomingBattleActor::AddFirePoolComponent()
+{
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(FireMaterial, this);
+	if (WhiteTexture)
+	{
+		M->SetTextureParameterValue(TEXT("Texture"), WhiteTexture); // 材質原本的貼圖是格線
+	}
+	UStaticMeshComponent* C = MakeMeshPart(SphereMesh, M);
+	C->SetCastShadow(false);
+	ParkFirePoolComponent(C);
+	FirePool.Add(C);
+	return C;
+}
+
+void AHomecomingBattleActor::ParkFirePoolComponent(UStaticMeshComponent* C)
+{
+	// 不用的火球：黑色（加法混合下看不見）、縮到極小；不隱藏，免得重新顯示時又要等著色器狀態
+	if (C->GetRelativeScale3D().X > 0.001f)
+	{
+		C->SetWorldScale3D(FVector(0.0001f));
+		if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0)))
+		{
+			M->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black);
+		}
+	}
+}
+
+AHomecomingBattleActor::FFireBlobFx& AHomecomingBattleActor::AddFireBlob(const FVector& Center, float RadiusCm, float Born, float Life,
+	const FLinearColor& Hot, const FLinearColor& Cool, float Brightness)
+{
+	FFireBlobFx& B = FireBlobs.AddDefaulted_GetRef();
+	B.Center = Center;
+	B.RadiusCm = RadiusCm;
+	B.Born = Born;
+	B.Life = Life;
+	B.Hot = Hot;
+	B.Cool = Cool;
+	B.Brightness = Brightness;
+	return B;
+}
+
+void AHomecomingBattleActor::AddSpark(const FVector& Origin, const FVector& VelocityCmPerSec, float Life, float LengthCm, const FLinearColor& Color)
+{
+	FSparkFx& S = Sparks.AddDefaulted_GetRef();
+	S.Origin = Origin;
+	S.VelocityCmPerSec = VelocityCmPerSec;
+	S.Born = TrailClock;
+	S.Life = Life;
+	S.LengthCm = LengthCm;
+	S.Color = Color;
+}
+
+void AHomecomingBattleActor::SetupDamagePoints(int32 ShipId, FShipVisual& V)
+{
+	FRandomStream R(ShipId * 7919 + 17);
+	const float LM = V.LengthCm / 100.f / FMath::Max(VisualScale, 0.01f);
+	const int32 N = FMath::Clamp(FMath::RoundToInt(LM / 20.f) + 2, 2, 6); // 戰鬥機 3、驅逐艦 6
+	V.DamagePoints.Reset();
+	for (int32 k = 0; k < N; ++k)
+	{
+		// 橢球表面：沿船身 ±70% 的位置、繞船身任意角度
+		const float X = R.FRandRange(-0.7f, 0.7f);
+		const float Theta = R.FRandRange(0.f, 2.f * PI);
+		const float Ring = FMath::Sqrt(1.f - X * X);
+		const FVector U(X, Ring * FMath::Cos(Theta), Ring * FMath::Sin(Theta));
+		FShipVisual::FDamagePoint& D = V.DamagePoints.AddDefaulted_GetRef();
+		D.Local = V.HullCenter + U * V.HullExtent;
+		D.Normal = FVector(U.X / V.HullExtent.X, U.Y / V.HullExtent.Y, U.Z / V.HullExtent.Z).GetSafeNormal();
+	}
+}
+
+FVector AHomecomingBattleActor::HullSurfacePoint(const FShipVisual& V, const FVector& LocalDir, float Inflate, float PadCm)
+{
+	const FVector Semi = V.HullExtent * Inflate + FVector(PadCm);
+	const FVector D = LocalDir.GetSafeNormal();
+	const float Inv = FVector(D.X / Semi.X, D.Y / Semi.Y, D.Z / Semi.Z).Size();
+	return V.HullCenter + D * (Inv > KINDA_SMALL_NUMBER ? 1.f / Inv : 0.f);
+}
+
+void AHomecomingBattleActor::SpawnImpact(int32 TargetId, const FVector& From, const FVector& To, bool bShield, bool bHeavy)
+{
+	const float Now = TrailClock;
+	const FVector In = (To - From).GetSafeNormal(); // 射來的方向
+	FShipVisual* V = Ships.Find(TargetId);
+	if (!V)
+	{
+		// 目標已被擊毀：只在終點噴幾道火花
+		for (int32 s = 0; s < 3; ++s)
+		{
+			AddSpark(To, FxRandom.VRandCone(-In, PI / 3.f) * 3000.f, 0.3f, 200.f, FLinearColor(1.f, 0.7f, 0.35f) * 6.f);
+		}
+		return;
+	}
+	const float L = FMath::Max(V->LengthCm, 300.f);
+	const FVector LocalBack = V->RenderRot.UnrotateVector(-In); // 船的座標系：從中心朝向射擊者
+	const float Scale = bHeavy ? 1.6f : 1.f;
+	if (bShield)
+	{
+		// 護盾：船殼外的護盾殼上一個藍色亮斑；整個光殼淡淡閃一下（每艘船最多每 0.25 秒一次）
+		const float Pad = L * 0.06f;
+		FFireBlobFx& Spot = AddFireBlob(FVector::ZeroVector, FMath::Max(L * 0.07f, 120.f) * Scale, Now, 0.22f,
+			FLinearColor(0.55f, 0.8f, 1.f), FLinearColor(0.15f, 0.35f, 1.f), 0.9f);
+		Spot.FollowShipId = TargetId;
+		Spot.LocalOffset = HullSurfacePoint(*V, LocalBack, 1.25f, Pad);
+		Spot.StartScale = 0.3f;
+		Spot.FlashColor = FLinearColor(0.7f, 0.9f, 1.f);
+		if (Now - V->LastShieldFlash >= 0.25f)
+		{
+			V->LastShieldFlash = Now;
+			FFireBlobFx& Shell = AddFireBlob(FVector::ZeroVector, 100.f, Now, 0.25f, FLinearColor(0.3f, 0.55f, 1.f), FLinearColor(0.1f, 0.25f, 0.7f), 0.08f);
+			Shell.FollowShipId = TargetId;
+			Shell.LocalOffset = V->HullCenter;
+			Shell.EllipsoidCm = V->HullExtent * 1.25f + FVector(Pad);
+			Shell.StartScale = 0.97f;
+			Shell.FlashColor = FLinearColor(0.3f, 0.55f, 1.f); // 不要暖白閃光：多次重疊會變成偏白的光盤
+		}
+		return;
+	}
+	// 裝甲：命中點噴出橘色火花＋一小團火（跟著船）
+	const FVector LocalHit = HullSurfacePoint(*V, LocalBack);
+	const FVector WorldHit = V->RenderPos + V->RenderRot.RotateVector(LocalHit);
+	const FVector ShipVel = (V->CurrPos - V->PrevPos) / static_cast<float>(TickSeconds);
+	const FVector Out = V->RenderRot.RotateVector(LocalBack);
+	const int32 NumSparks = bHeavy ? 8 : 4;
+	for (int32 s = 0; s < NumSparks; ++s)
+	{
+		AddSpark(WorldHit, ShipVel + FxRandom.VRandCone(Out, PI * 0.4f) * L * FxRandom.FRandRange(0.6f, 1.4f) * Scale,
+			FxRandom.FRandRange(0.25f, 0.45f), L * 0.04f * Scale, FLinearColor(1.f, FxRandom.FRandRange(0.6f, 0.85f), 0.35f) * 6.f);
+	}
+	FFireBlobFx& Hit = AddFireBlob(FVector::ZeroVector, FMath::Max(L * 0.025f, 60.f) * Scale * (bHeavy ? 1.3f : 1.f), Now, 0.25f,
+		FLinearColor(1.f, 0.7f, 0.3f), FLinearColor(0.6f, 0.15f, 0.03f), 0.8f);
+	Hit.FollowShipId = TargetId;
+	Hit.LocalOffset = LocalHit;
+	Hit.StartScale = 0.4f;
+}
+
+void AHomecomingBattleActor::UpdateDamageEffects()
+{
+	const float Now = TrailClock;
+
+	for (TPair<int32, FShipVisual>& Pair : Ships)
+	{
+		FShipVisual& V = Pair.Value;
+		if (V.ArmorFrac >= 0.7f)
+		{
+			continue;
+		}
+		const float L = FMath::Max(V.LengthCm, 300.f);
+		for (int32 k = 0; k < V.DamagePoints.Num(); ++k)
+		{
+			FShipVisual::FDamagePoint& D = V.DamagePoints[k];
+			const FVector WorldP = V.RenderPos + V.RenderRot.RotateVector(D.Local);
+			const FVector WorldN = V.RenderRot.RotateVector(D.Normal);
+			// 冒煙：第 k 個損傷點在 70% − 12%×k 以下開始冒（每 0.2 秒一團，往外飄、膨脹；船移動時留下一串煙）
+			if (V.ArmorFrac < 0.7f - 0.12f * k && Now >= D.NextSmoke && SmokePuffs.Num() < MaxSmokePuffs)
+			{
+				const float Interval = FxRandom.FRandRange(0.16f, 0.24f);
+				D.NextSmoke = Now + Interval;
+				const FVector ShipVel = (V.CurrPos - V.PrevPos) / static_cast<float>(TickSeconds);
+				FSmokePuff& S = SmokePuffs.AddDefaulted_GetRef();
+				S.StretchDir = ShipVel.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+				S.StretchCm = ShipVel.Size() * Interval * 0.5f; // 前後各拉長半個間距：剛好接到前後兩團
+				S.Origin = WorldP;
+				S.VelocityCmPerSec = WorldN * (L * 0.1f) + FxRandom.VRand() * (L * 0.025f);
+				S.Born = Now;
+				S.Life = FxRandom.FRandRange(1.8f, 2.4f);
+				S.StartRadiusCm = FMath::Max(L * 0.025f, 40.f);
+				S.EndRadiusCm = FMath::Max(L * 0.09f, 150.f);
+				S.Gray = V.ArmorFrac < 0.4f ? 0.18f : 0.35f; // 起火後煙變黑
+			}
+			// 起火：前 3 個損傷點在 40%／30%／20% 以下（小火團不斷冒出、往外竄，跟著船走）
+			if (k < 3 && V.ArmorFrac < 0.4f - 0.1f * k && Now >= D.NextFire)
+			{
+				D.NextFire = Now + FxRandom.FRandRange(0.08f, 0.16f);
+				const float R = FMath::Max(L * 0.06f, 100.f) * FxRandom.FRandRange(0.7f, 1.3f);
+				FFireBlobFx& F = AddFireBlob(FVector::ZeroVector, R, Now, FxRandom.FRandRange(0.4f, 0.6f),
+					FLinearColor(1.f, 0.5f, 0.12f), FLinearColor(0.4f, 0.06f, 0.01f), 0.55f);
+				F.FollowShipId = Pair.Key;
+				F.LocalOffset = D.Local + D.Normal * (R * 0.2f);
+				F.DriftCmPerSec = WorldN * (L * 0.08f);
+				F.StartScale = 0.5f;
+			}
+		}
+		// 重傷：20% 以下間歇小爆炸（10% 以下更頻繁），位置在船殼上隨機
+		if (V.ArmorFrac < 0.2f && Now >= V.NextCritical)
+		{
+			V.NextCritical = Now + (V.ArmorFrac < 0.1f ? FxRandom.FRandRange(0.3f, 0.9f) : FxRandom.FRandRange(0.6f, 1.6f));
+			const FVector Local = HullSurfacePoint(V, FxRandom.VRand());
+			const FVector ShipVel = (V.CurrPos - V.PrevPos) / static_cast<float>(TickSeconds);
+			SpawnExplosion(V.RenderPos + V.RenderRot.RotateVector(Local), FMath::Max(L * 0.06f, 200.f), 5, false, ShipVel);
+		}
+	}
+
+	// 煙團：往外飄（逐漸減速）、膨脹、淡出；船被擊毀後已冒出的煙繼續淡出
+	if (SmokeWarmup)
+	{
+		// 預熱：鏡頭前方 20 公尺、完全透明，保證每個畫面都會被畫到（理由同火球）
+		const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+		if (PC && PC->PlayerCameraManager)
+		{
+			SmokeWarmup->SetWorldLocation(PC->PlayerCameraManager->GetCameraLocation() + PC->PlayerCameraManager->GetCameraRotation().Vector() * 2000.f);
+			SmokeWarmup->SetWorldScale3D(FVector(1.f));
+		}
+	}
+	int32 Used = 0;
+	for (int32 i = SmokePuffs.Num() - 1; i >= 0; --i)
+	{
+		const FSmokePuff& S = SmokePuffs[i];
+		const float Age = Now - S.Born;
+		if (Age >= S.Life)
+		{
+			SmokePuffs.RemoveAtSwap(i);
+			continue;
+		}
+		if (!SmokeMaterial || !SphereMesh)
+		{
+			continue;
+		}
+		if (Used == SmokePool.Num())
+		{
+			AddSmokePoolComponent();
+		}
+		UStaticMeshComponent* C = SmokePool[Used++];
+		const float T = Age / S.Life;
+		const float R = FMath::Lerp(S.StartRadiusCm, S.EndRadiusCm, 1.f - FMath::Square(1.f - T));
+		C->SetWorldLocationAndRotation(S.Origin + S.VelocityCmPerSec * (Age * (1.f - 0.5f * T)), FRotationMatrix::MakeFromX(S.StretchDir).ToQuat());
+		C->SetWorldScale3D(FVector(R + S.StretchCm, R, R) * (2.f / 100.f));
+		if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0)))
+		{
+			// 剛冒出時較濃，之後變淡（前 10% 淡入，避免突然出現）
+			const float Alpha = 0.55f * FMath::Min(T / 0.1f, 1.f) * FMath::Pow(1.f - T, 1.5f);
+			M->SetVectorParameterValue(TEXT("Color"), FLinearColor(S.Gray, S.Gray, S.Gray * 1.05f, Alpha));
+		}
+	}
+	for (int32 k = Used; k < SmokePool.Num(); ++k)
+	{
+		ParkSmokePoolComponent(SmokePool[k]);
+	}
+}
+
+UStaticMeshComponent* AHomecomingBattleActor::AddSmokePoolComponent()
+{
+	UStaticMeshComponent* C = MakeMeshPart(SphereMesh, UMaterialInstanceDynamic::Create(SmokeMaterial, this));
+	C->SetCastShadow(false);
+	ParkSmokePoolComponent(C);
+	SmokePool.Add(C);
+	return C;
+}
+
+void AHomecomingBattleActor::ParkSmokePoolComponent(UStaticMeshComponent* C)
+{
+	if (C->GetRelativeScale3D().X > 0.001f)
+	{
+		C->SetWorldScale3D(FVector(0.0001f));
+		if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0)))
+		{
+			M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.f, 0.f, 0.f, 0.f));
+		}
+	}
+}
+
+void AHomecomingBattleActor::UpdateExplosions()
+{
+	const float Now = TrailClock;
+
+	// 預熱火球：鏡頭前方 20 公尺、直徑 1 公尺、黑色（加法混合下看不見），保證每個畫面都會被畫到
+	if (FireWarmup)
+	{
+		const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+		if (PC && PC->PlayerCameraManager)
+		{
+			const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
+			FireWarmup->SetWorldLocation(Cam + PC->PlayerCameraManager->GetCameraRotation().Vector() * 2000.f);
+			FireWarmup->SetWorldScale3D(FVector(1.f));
+		}
+	}
+
+	// 火球：依序借用元件池，用不到的隱藏
+	int32 Used = 0;
+	for (int32 i = FireBlobs.Num() - 1; i >= 0; --i)
+	{
+		FFireBlobFx& B = FireBlobs[i];
+		const float Age = Now - B.Born;
+		if (Age >= B.Life)
+		{
+			FireBlobs.RemoveAtSwap(i);
+			continue;
+		}
+		FQuat Rot = FQuat::Identity;
+		if (B.FollowShipId != 0)
+		{
+			if (const FShipVisual* Ship = Ships.Find(B.FollowShipId))
+			{
+				B.Center = Ship->RenderPos + Ship->RenderRot.RotateVector(B.LocalOffset); // 船消失後停在最後位置
+				Rot = Ship->RenderRot;
+			}
+		}
+		if (Age < 0.f || !FireMaterial || !SphereMesh)
+		{
+			continue; // 還沒開始（延遲爆炸）
+		}
+		if (Used == FirePool.Num())
+		{
+			AddFirePoolComponent(); // 池不夠（同時爆炸很多）：再加，新的約半秒後才畫得出來
+		}
+		UStaticMeshComponent* C = FirePool[Used++];
+		const float T = Age / B.Life;
+		const float Grow = 1.f - FMath::Pow(1.f - T, 3.f); // 一開始膨脹最快
+		const float Size = B.StartScale + (1.f - B.StartScale) * Grow;
+		const float R = B.RadiusCm * Size;
+		// 開頭 12% 由白熱轉為燃燒色，之後轉為冷卻色；亮度 (1 − t)^1.5 淡出（加法混合：變暗 = 變透明）
+		const FLinearColor Flash = B.FlashColor * 1.5f;
+		FLinearColor Color = T < 0.12f ? FMath::Lerp(Flash, B.Hot, T / 0.12f) : FMath::Lerp(B.Hot, B.Cool, (T - 0.12f) / 0.88f);
+		Color *= B.Brightness * FMath::Pow(1.f - T, 1.5f);
+		Color.A = 1.f;
+		C->SetWorldLocationAndRotation(B.Center + B.DriftCmPerSec * Age, Rot);
+		// 引擎內建球體直徑 100 公分；橢球（護盾光殼）依船的方向、三軸各自縮放
+		C->SetWorldScale3D(B.EllipsoidCm.IsZero() ? FVector(R * 2.f / 100.f) : B.EllipsoidCm * (Size * 2.f / 100.f));
+		if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0)))
+		{
+			M->SetVectorParameterValue(TEXT("Color"), Color);
+		}
+	}
+	for (int32 k = Used; k < FirePool.Num(); ++k)
+	{
+		ParkFirePoolComponent(FirePool[k]);
+	}
+
+	// 火花：逐漸減速、變暗的亮線。線段不透明，暗掉的火花畫在火球上會像黑色碎屑，所以在變暗前（壽命 70%）就移除
+	for (int32 i = Sparks.Num() - 1; i >= 0; --i)
+	{
+		const FSparkFx& S = Sparks[i];
+		const float Age = Now - S.Born;
+		if (Age >= S.Life * 0.7f)
+		{
+			Sparks.RemoveAtSwap(i);
+			continue;
+		}
+		if (Age < 0.f)
+		{
+			continue;
+		}
+		const float T = Age / S.Life;
+		const FVector Head = S.Origin + S.VelocityCmPerSec * (Age * (1.f - 0.4f * T));
+		const FVector Tail = Head - S.VelocityCmPerSec.GetSafeNormal() * S.LengthCm * (1.f - 0.5f * T);
+		FLinearColor C = S.Color * FMath::Square(1.f - T);
+		C.A = 1.f;
+		EffectLines->DrawLine(Tail, Head, C, SDPG_World, ThicknessForPixels(Head, 2.f), 1000.f);
+	}
+
+	// 閃光：0.06 秒內亮起，之後平方衰減
+	for (int32 i = Flashes.Num() - 1; i >= 0; --i)
+	{
+		if (Now - Flashes[i].Born >= Flashes[i].Life)
+		{
+			Flashes.RemoveAt(i);
+		}
+	}
+	int32 Lights = 0;
+	for (const FFlashFx& F : Flashes)
+	{
+		const float Age = Now - F.Born;
+		if (Age < 0.f || Lights >= MaxFlashLights)
+		{
+			continue;
+		}
+		if (Lights == FlashPool.Num())
+		{
+			UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+			L->SetMobility(EComponentMobility::Movable);
+			L->SetCastShadows(false);
+			L->SetIntensityUnits(ELightUnits::Candelas);
+			L->SetLightColor(FLinearColor(1.f, 0.6f, 0.3f));
+			L->SetupAttachment(RootComponent);
+			L->RegisterComponent();
+			FlashPool.Add(L);
+		}
+		UPointLightComponent* L = FlashPool[Lights++];
+		constexpr float Rise = 0.06f;
+		const float Curve = Age < Rise ? Age / Rise : FMath::Square(1.f - (Age - Rise) / FMath::Max(F.Life - Rise, 0.01f));
+		L->SetWorldLocation(F.Center);
+		L->SetAttenuationRadius(F.RadiusCm);
+		L->SetIntensity(F.PeakCandela * Curve);
+		L->SetVisibility(true);
+	}
+	for (int32 k = Lights; k < FlashPool.Num(); ++k)
+	{
+		if (FlashPool[k]->IsVisible())
+		{
+			FlashPool[k]->SetVisibility(false);
+		}
 	}
 }
 
@@ -1293,6 +1982,24 @@ void AHomecomingBattleActor::BeginPlay()
 		AiTeam = -1; // 兩隊都由暫定 AI 操控（觀戰／截圖用）
 	}
 	bShowAllRanges = FParse::Param(FCommandLine::Get(), TEXT("ShowRanges"));
+	bDemoExplosion = FParse::Param(FCommandLine::Get(), TEXT("DemoExplosion"));
+	FParse::Value(FCommandLine::Get(), TEXT("DemoExplosionAt="), DemoExplosionAt);
+	bDemoDamage = FParse::Param(FCommandLine::Get(), TEXT("DemoDamage"));
+}
+
+void AHomecomingBattleActor::RunDemoExplosion()
+{
+	// 戰場中心（兩隊之間的空處）：中間驅逐艦擊毀，左右各一個反艦導彈、追蹤導彈引爆，前方一枚導彈被攔截
+	const FVector C = GetBattleCenter();
+	FShipVisual Fake;
+	Fake.PrevPos = Fake.CurrPos = C;
+	Fake.CurrRot = FQuat::Identity;
+	Fake.LengthCm = 113.f * 100.f * VisualScale; // 驅逐艦視覺長度 113 m
+	SpawnShipExplosion(Fake);
+	SpawnExplosion(C + FVector(0.f, 25000.f, 0.f), 20.f * 0.7f * 100.f, 6, true);  // 反艦導彈（範圍 20 m）
+	SpawnExplosion(C + FVector(0.f, -25000.f, 0.f), 3.f * VisualScale * 100.f, 6, false); // 追蹤導彈（範圍 4 m → 最小 3 m）
+	SpawnExplosion(C + FVector(-15000.f, 0.f, 8000.f), 2.5f * VisualScale * 100.f, 4, false); // 被攔截
+	UE_LOG(LogHomecomingBattle, Display, TEXT("示範爆炸：中心 %s"), *C.ToString());
 }
 
 bool AHomecomingBattleActor::SetupBattle()
@@ -1343,6 +2050,7 @@ bool AHomecomingBattleActor::SetupBattle()
 		return false;
 	}
 	SphereMesh = Sphere;
+	BaseShapeMaterial = BaseMaterial;
 	auto MakeMaterial = [&](const FLinearColor& Color)
 	{
 		UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(BaseMaterial, this);
@@ -1353,6 +2061,40 @@ bool AHomecomingBattleActor::SetupBattle()
 	DarkMaterial = MakeMaterial(FLinearColor(0.02f, 0.02f, 0.025f));  // 發射孔、射擊孔
 	HatchMaterial = MakeMaterial(FLinearColor(0.55f, 0.95f, 1.0f));   // 光幕式進出口
 	GlowMaterial = MakeMaterial(FLinearColor(1.0f, 0.55f, 0.2f));     // 引擎噴口
+	// 爆炸火球：引擎內建的加法混合發光材質（發光 = 貼圖 × Color），貼圖換成純白
+	FireMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
+	WhiteTexture = LoadObject<UTexture>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture"));
+	if (!FireMaterial)
+	{
+		UE_LOG(LogHomecomingBattle, Warning, TEXT("讀不到發光材質 EmissiveMeshMaterial：爆炸只畫火花與圓環"));
+	}
+	else
+	{
+		// 開局就建好火球元件池，之後重複使用、不隱藏（不用時設為黑色＝加法混合下看不見）。
+		// 另外放一個 1 公尺的黑色火球一直跟在鏡頭前方（預熱）：材質第一次「實際被畫」時才編譯繪製狀態，
+		// 編譯完成前會跳過不畫（畫面顯示「Preparing Shaders」），否則第一場爆炸的火球要等約半秒才出現
+		for (int32 k = 0; k < InitialFirePool; ++k)
+		{
+			AddFirePoolComponent();
+		}
+		FireWarmup = AddFirePoolComponent();
+		FirePool.Pop(); // 預熱用的不放進池裡
+	}
+	// 損傷冒煙：引擎內建的半透明材質（受光照；Color 的 A = 不透明度）
+	SmokeMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/M_SimpleTranslucent.M_SimpleTranslucent"));
+	if (!SmokeMaterial)
+	{
+		UE_LOG(LogHomecomingBattle, Warning, TEXT("讀不到半透明材質 M_SimpleTranslucent：損傷不畫煙"));
+	}
+	else
+	{
+		for (int32 k = 0; k < 64; ++k)
+		{
+			AddSmokePoolComponent();
+		}
+		SmokeWarmup = AddSmokePoolComponent();
+		SmokePool.Pop();
+	}
 
 	// 外觀資料（模組化艦船架構.xlsx 匯出）：讀不到時船改用圓錐顯示，仍可遊玩
 	{
@@ -1417,6 +2159,17 @@ bool AHomecomingBattleActor::SetupBattle()
 			V.MeshRotOffset = ConeToForward;
 			V.LengthCm = LengthM * 100.0;
 		}
+		// 損傷表現：每艘船自己的船殼材質（燒焦變暗）、船殼外框、冒煙起火的位置
+		if (UMeshComponent* MeshComp = Cast<UMeshComponent>(V.Mesh))
+		{
+			V.HullMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+			V.HullMaterial->SetVectorParameterValue(TEXT("Color"), TeamColors[P.Team]);
+			MeshComp->SetMaterial(0, V.HullMaterial);
+			const FBoxSphereBounds B = MeshComp->CalcBounds(FTransform(V.MeshRotOffset, FVector::ZeroVector, MeshComp->GetRelativeScale3D()));
+			V.HullCenter = B.Origin;
+			V.HullExtent = B.BoxExtent.ComponentMax(FVector(50.f));
+		}
+		SetupDamagePoints(P.Id, V);
 		Standoff.Add(P.Id, HomecomingBattle::PlaceholderStandoff(Spec, Table, Setup.bCloseToMinRange));
 	}
 	UpdateVisuals(1.f);
@@ -1712,20 +2465,33 @@ void AHomecomingBattleActor::SnapshotAfterStep()
 	for (auto It = Ships.CreateIterator(); It; ++It)
 	{
 		FShipVisual& V = It.Value();
-		V.PrevPos = V.CurrPos;
-		V.PrevRot = V.CurrRot;
-		if (const FSimShip* Sim = World.FindShip(It.Key()))
+		const FSimShip* Sim = World.FindShip(It.Key());
+		if (!Sim)
 		{
-			V.CurrPos = SimToWorld(Sim->Position);
-			V.CurrRot = ForwardToQuat(Sim->Forward);
-		}
-		else
-		{
-			// 擊毀：畫一個擴散的圓環後移除
-			QueueBurst(V.CurrPos, V.LengthCm * 0.8f, FLinearColor(1.f, 0.6f, 0.25f) * 2.f, 1.2f);
+			// 擊毀：連環爆炸（含衝擊波圓環）後移除；爆炸帶著船最後一 tick 的速度（PrevPos → CurrPos）
+			SpawnShipExplosion(V);
 			DestroyShipVisual(V);
 			Selection.Remove(It.Key());
 			It.RemoveCurrent();
+			continue;
+		}
+		V.PrevPos = V.CurrPos;
+		V.PrevRot = V.CurrRot;
+		V.CurrPos = SimToWorld(Sim->Position);
+		V.CurrRot = ForwardToQuat(Sim->Forward);
+		// 損傷：裝甲比例；45% 以下船殼逐漸燒焦變暗（最多 85% 接近焦黑）
+		V.ArmorFrac = Sim->MaxArmor.Raw > 0 ? FMath::Clamp(static_cast<float>(Sim->Armor.ToDoubleForDisplay() / Sim->MaxArmor.ToDoubleForDisplay()), 0.f, 1.f) : 1.f;
+		if (bDemoDamage && V.Team == PlayerTeam)
+		{
+			static const float DemoFrac[] = { 0.6f, 0.35f, 0.15f, 0.05f }; // 驗證用：只改顯示，模擬不變
+			V.ArmorFrac = FMath::Min(V.ArmorFrac, DemoFrac[(It.Key() - 1) % UE_ARRAY_COUNT(DemoFrac)]);
+		}
+		// 場景光照偏亮，色調映射會壓縮亮部差異：燒焦要拉得夠深才看得出來（最多 95%，接近焦黑）
+		const float Char = FMath::Clamp((0.45f - V.ArmorFrac) / 0.4f, 0.f, 1.f) * 0.95f;
+		if (V.HullMaterial && FMath::Abs(Char - V.CharApplied) > 0.02f)
+		{
+			V.CharApplied = Char;
+			V.HullMaterial->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(TeamColors[FMath::Clamp(V.Team, 0, 1)], FLinearColor(0.015f, 0.012f, 0.01f), Char));
 		}
 	}
 	TMap<int32, FVector> Next, NextPrev; // 每 tick 重建（已消失的導彈不再保留）
@@ -1733,8 +2499,28 @@ void AHomecomingBattleActor::SnapshotAfterStep()
 	{
 		const FVector Pos = SimToWorld(P.Position);
 		const FVector* Last = ProjectileCurr.Find(P.Id);
+		if (!Last)
+		{
+			StartLaunch(P);
+		}
+		UpdateWeave(P, Pos, Last);
 		NextPrev.Add(P.Id, Last ? *Last : Pos);
 		Next.Add(P.Id, Pos);
+	}
+	// 導彈消失、或出口過程結束（留一點時間給煙跡記錄點）：移除
+	for (auto It = Launches.CreateIterator(); It; ++It)
+	{
+		if (!Next.Contains(It.Key()) || TrailClock - It.Value().Born > It.Value().Duration + 0.2f)
+		{
+			It.RemoveCurrent();
+		}
+	}
+	for (auto It = Weaves.CreateIterator(); It; ++It)
+	{
+		if (!Next.Contains(It.Key()))
+		{
+			It.RemoveCurrent();
+		}
 	}
 	ProjectilePrev = MoveTemp(NextPrev);
 	ProjectileCurr = MoveTemp(Next);
@@ -1747,6 +2533,8 @@ void AHomecomingBattleActor::UpdateVisuals(float Alpha)
 		FShipVisual& V = Pair.Value;
 		const FQuat ShipRot = FQuat::Slerp(V.PrevRot, V.CurrRot, Alpha);
 		const FVector ShipPos = FMath::Lerp(V.PrevPos, V.CurrPos, Alpha);
+		V.RenderPos = ShipPos;
+		V.RenderRot = ShipRot;
 		V.Mesh->SetWorldLocationAndRotation(ShipPos, ShipRot * V.MeshRotOffset);
 		UpdateTurrets(V, ShipPos, ShipRot, LastDeltaSeconds);
 	}
@@ -1759,6 +2547,7 @@ void AHomecomingBattleActor::UpdateVisuals(float Alpha)
 		LockLostMesh->ClearInstances();
 	}
 	const FSimWorld& World = Runner.GetWorld();
+	ProjectileShown.Reset();
 	for (const FSimProjectile& P : World.GetProjectiles())
 	{
 		const FVector* Curr = ProjectileCurr.Find(P.Id);
@@ -1767,7 +2556,43 @@ void AHomecomingBattleActor::UpdateVisuals(float Alpha)
 		{
 			continue;
 		}
-		const FVector Pos = Prev ? FMath::Lerp(*Prev, *Curr, Alpha) : *Curr;
+		bool bVisible = true;
+		const FVector Pos = ProjectileRenderPos(P.Id, Prev ? FMath::Lerp(*Prev, *Curr, Alpha) : *Curr, TrailClock, &bVisible);
+		if (!bVisible)
+		{
+			continue; // 還沒出口
+		}
+		ProjectileShown.Add(P.Id, Pos);
+		FLaunchFx* Launch = Launches.Find(P.Id);
+		if (Launch && !Launch->bExitFxDone)
+		{
+			// 垂直發射孔出口：孔口噴出一小團火光＋白煙（外掛發射架只有點火的尾焰）；開局大量齊射時有上限
+			Launch->bExitFxDone = true;
+			const FShipVisual* Launcher = Ships.Find(Launch->ShipId);
+			if (!Launch->bRack && Launcher)
+			{
+				const float D = Launch->PortDiameterCm;
+				const FVector Dir = Launcher->RenderRot.RotateVector(Launch->LocalDir);
+				if (FireBlobs.Num() < 300)
+				{
+					FFireBlobFx& F = AddFireBlob(FVector::ZeroVector, D * 0.9f, TrailClock, 0.3f, FLinearColor(1.f, 0.75f, 0.35f), FLinearColor(0.5f, 0.12f, 0.02f), 0.7f);
+					F.FollowShipId = Launch->ShipId;
+					F.LocalOffset = Launch->LocalPos + Launch->LocalDir * (D * 0.4f);
+					F.StartScale = 0.4f;
+				}
+				if (SmokePuffs.Num() < MaxSmokePuffs)
+				{
+					FSmokePuff& S = SmokePuffs.AddDefaulted_GetRef();
+					S.Origin = Launcher->RenderPos + Launcher->RenderRot.RotateVector(Launch->LocalPos);
+					S.VelocityCmPerSec = (Launcher->CurrPos - Launcher->PrevPos) / static_cast<float>(TickSeconds) + Dir * (D * 1.5f) + FxRandom.VRand() * (D * 0.3f);
+					S.Born = TrailClock;
+					S.Life = FxRandom.FRandRange(1.f, 1.4f);
+					S.StartRadiusCm = D * 0.5f;
+					S.EndRadiusCm = D * 1.8f;
+					S.Gray = 0.45f;
+				}
+			}
+		}
 		const double Size = (P.bTorpedo ? 4.0 : 2.0) * VisualScale; // 球直徑 100 公分 → 縮放 = 公尺數
 		UInstancedStaticMeshComponent* Ism = (P.bLockLost && LockLostMesh) ? LockLostMesh.Get() : ProjectileMeshes[P.Team].Get();
 		Ism->AddInstance(FTransform(FQuat::Identity, Pos, FVector(Size)), /*bWorldSpace=*/true);
@@ -1803,6 +2628,11 @@ void AHomecomingBattleActor::Tick(float DeltaSeconds)
 		Accumulator = FMath::Min(Accumulator, TickSeconds);
 	}
 	const float Alpha = static_cast<float>(Accumulator / TickSeconds);
+	if (bDemoExplosion && !bDemoExplosionDone && TrailClock >= DemoExplosionAt)
+	{
+		bDemoExplosionDone = true;
+		RunDemoExplosion();
+	}
 	StartPendingBeams();
 	UpdateVisuals(Alpha);
 	UpdateHover();
@@ -1829,6 +2659,15 @@ void AHomecomingBattleActor::HandleAutoScreenshot(float DeltaSeconds)
 					S.Speed.ToDoubleForDisplay(), S.bHasMoveTarget ? *SimToWorld(S.MoveTarget).ToString() : TEXT("無"));
 			}
 		}
+		for (const TPair<int32, FShipVisual>& Pair : Ships) // 驗證用：損傷表現的狀態
+		{
+			if (Pair.Value.Team == PlayerTeam)
+			{
+				UE_LOG(LogHomecomingBattle, Display, TEXT("  損傷 船 %d %s 裝甲 %.2f 燒焦 %.2f 損傷點 %d"), Pair.Key, *Pair.Value.ShipId,
+					Pair.Value.ArmorFrac, Pair.Value.CharApplied, Pair.Value.DamagePoints.Num());
+			}
+		}
+		UE_LOG(LogHomecomingBattle, Display, TEXT("  火球 %d、火花 %d、煙團 %d、火球元件 %d、煙團元件 %d"), FireBlobs.Num(), Sparks.Num(), SmokePuffs.Num(), FirePool.Num(), SmokePool.Num());
 		bScreenshotTaken = true;
 	}
 	else if (bScreenshotTaken && Elapsed >= AutoScreenshotAt + 1.5f)

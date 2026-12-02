@@ -356,6 +356,35 @@ bool FCombatMissileTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatSalvoReleaseTest, "Homecoming.Sim.Combat.LauncherSalvoOneByOne", CombatTestFlags)
+bool FCombatSalvoReleaseTest::RunTest(const FString& Parameters)
+{
+	// 發射單元 3、彈藥 6、冷卻 20 tick：一次齊射每 0.4 秒（8 tick）射出一枚，彈藥逐枚扣除；冷卻從齊射開始起算
+	FSimWorld World;
+	World.SetSpecTable(MakeTable());
+	const int32 A = World.AddShip(0, FFixVec3::Zero(), MakeShip(100, 0, { { Missile, 3, 6 } }));
+	World.AddShip(1, FFixVec3::FromInt(2500, 0, 0), MakeShip(100000, 0));
+	TArray<int64> Launched; // 第 n 次 Step 之後的累計發射數
+	for (int32 t = 0; t < 24; ++t)
+	{
+		World.Step({});
+		Launched.Add(World.GetCombatStats().ProjectilesLaunched);
+		if (t == 0)
+		{
+			TestEqual(TEXT("齊射開始：彈藥只扣第一枚（6 → 5）"), World.FindShip(A)->Weapons[0].Ammo, 5);
+		}
+	}
+	TestEqual(TEXT("第 1 tick：第一枚立刻射出"), Launched[0], int64(1));
+	TestEqual(TEXT("第 8 tick：還是 1 枚"), Launched[7], int64(1));
+	TestEqual(TEXT("第 9 tick（0.4 秒後）：第二枚"), Launched[8], int64(2));
+	TestEqual(TEXT("第 16 tick：還是 2 枚"), Launched[15], int64(2));
+	TestEqual(TEXT("第 17 tick（0.8 秒後）：第三枚"), Launched[16], int64(3));
+	TestEqual(TEXT("第 20 tick：冷卻中"), Launched[19], int64(3));
+	TestEqual(TEXT("第 21 tick：冷卻 20 tick 結束，下一次齊射的第一枚"), Launched[20], int64(4));
+	TestEqual(TEXT("彈藥 6 − 4 = 2"), World.FindShip(A)->Weapons[0].Ammo, 2);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatPDInterceptTest, "Homecoming.Sim.Combat.PointDefenseIntercepts", CombatTestFlags)
 bool FCombatPDInterceptTest::RunTest(const FString& Parameters)
 {

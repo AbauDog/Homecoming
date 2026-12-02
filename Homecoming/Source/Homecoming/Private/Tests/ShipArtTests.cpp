@@ -113,7 +113,35 @@ bool FShipArtModelTest::RunTest(const FString& Parameters)
 			TestEqual(TEXT("點防雙射擊孔"), DD->FiringHoles, 2);
 		}
 		TestFalse(TEXT("驅逐艦有發射孔"), Model.Part(EShipMeshPart::Dark).IsEmpty());
+		// 發射口：每個垂直發射孔一個（導彈從這裡射出），方向 = 船殼朝外
+		for (const FShipArtMount& Mt : Art.Mounts)
+		{
+			if (Mt.Ship == D->Id && Mt.Mount == EArtMount::Launcher)
+			{
+				const int32 N = Model.LaunchPorts.FilterByPredicate([&](const FLaunchPort& L) { return L.Weapon == Mt.Weapon && !L.bRack; }).Num();
+				TestEqual(FString::Printf(TEXT("驅逐艦 %s 發射口數 = 視覺數"), *Mt.Weapon), N, Mt.Visible);
+			}
+		}
+		for (const FLaunchPort& L : Model.LaunchPorts)
+		{
+			TestTrue(TEXT("發射口方向朝外"), FMath::IsNearlyEqual(L.Dir.Size(), 1.0, 0.01) && FVector::DotProduct(L.Dir, FVector(0, L.Pos.Y, L.Pos.Z)) > 0);
+		}
 		TestFalse(TEXT("驅逐艦有引擎光"), Model.Part(EShipMeshPart::EngineGlow).IsEmpty());
+	}
+	// 戰鬥機：外掛發射架的發射口在前端、朝船頭
+	if (const FShipArtShip* F = Art.FindShip(TEXT("Fighter")))
+	{
+		const FShipModel Model = ShipMeshBuilder::Build(*F, Art, 1.0);
+		int32 Racks = 0;
+		for (const FShipArtMount& Mt : Art.Mounts)
+		{
+			if (Mt.Ship == F->Id && Mt.Mount == EArtMount::Rack) { Racks += Mt.Racks; }
+		}
+		TestEqual(TEXT("戰鬥機發射口數 = 外掛發射架數"), Model.LaunchPorts.Num(), Racks);
+		for (const FLaunchPort& L : Model.LaunchPorts)
+		{
+			TestTrue(TEXT("外掛發射架朝船頭"), L.bRack && L.Dir.Equals(FVector::ForwardVector));
+		}
 	}
 	// 航母：兩側光幕式進出口
 	if (const FShipArtShip* C = Art.FindShip(TEXT("Carrier")))

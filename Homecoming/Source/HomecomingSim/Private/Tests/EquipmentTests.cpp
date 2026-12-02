@@ -114,17 +114,19 @@ bool FEquipJammerTest::RunTest(const FString& Parameters)
 		return World.GetCombatStats();
 	};
 
-	// 必定干擾：每次鎖定（發射時、10 秒後重新鎖定時）都失去鎖定，直到飛行時間用完
+	// 必定干擾：每次鎖定（發射時、每 10 秒重新鎖定時）都失去鎖定；漂飛不耗飛行時間，
+	// 重新鎖定滿 MaxJammedRelocks 次後再被干擾就自毀 → 每枚干擾 11 次、重新鎖定 10 次
+	const int64 Locks = SimCombat::MaxJammedRelocks + 1;
 	FFix Armor;
-	FSimCombatStats S = Run(HomingMissile, FFix::One(), false, 10, 1200, &Armor);
-	TestTrue(FString::Printf(TEXT("必定干擾：10 枚追蹤導彈每次鎖定都失去鎖定（干擾 %lld、重新鎖定 %lld、引爆 %lld、消失 %lld）"),
+	FSimCombatStats S = Run(HomingMissile, FFix::One(), false, 10, 2600, &Armor);
+	TestTrue(FString::Printf(TEXT("必定干擾：10 枚追蹤導彈每次鎖定都失去鎖定，最後自毀（干擾 %lld、重新鎖定 %lld、引爆 %lld、消失 %lld）"),
 		S.ProjectilesJammed, S.ProjectilesRelocked, S.ProjectilesDetonated, S.ProjectilesExpired),
-		S.ProjectilesLaunched == 10 && S.ProjectilesRelocked > 0 && S.ProjectilesJammed == S.ProjectilesLaunched + S.ProjectilesRelocked
+		S.ProjectilesLaunched == 10 && S.ProjectilesJammed == 10 * Locks && S.ProjectilesRelocked == 10 * (Locks - 1)
 		&& S.ProjectilesDetonated == 0 && S.ProjectilesExpired == 10);
 	TestEqual(TEXT("失去鎖定的導彈不引爆：B 毫髮無傷"), Armor.Raw, FFix::FromInt(1000000).Raw);
 
-	S = Run(AntiShipMissile, FFix::One(), false, 10, 1200);
-	TestTrue(TEXT("反艦導彈也受干擾"), S.ProjectilesLaunched == 10 && S.ProjectilesJammed == S.ProjectilesLaunched + S.ProjectilesRelocked);
+	S = Run(AntiShipMissile, FFix::One(), false, 10, 2600);
+	TestTrue(TEXT("反艦導彈也受干擾"), S.ProjectilesLaunched == 10 && S.ProjectilesJammed == 10 * Locks && S.ProjectilesExpired == 10);
 
 	S = Run(Torpedo, FFix::One(), false, 5, 1500);
 	TestTrue(TEXT("魚雷不受干擾器影響"), S.ProjectilesJammed == 0 && S.ProjectilesDetonated == 5);
@@ -159,6 +161,7 @@ bool FEquipJammedRelockTest::RunTest(const FString& Parameters)
 	}
 	const FSimProjectile& P0 = World.GetProjectiles()[0];
 	TestTrue(TEXT("失去鎖定：漂飛，倒數 10 秒（本 tick 已過 1）"), P0.bLockLost && P0.LockLostTicks == SimCombat::JammedRelockDelayTicks - 1);
+	const int32 TicksLeftAtJam = P0.TicksLeft;
 	const_cast<FSimShip*>(World.FindShip(J))->DisabledTicks = 100000; // 干擾器被癱瘓：重新鎖定後不會再被干擾
 
 	for (int32 t = 0; t < SimCombat::JammedRelockDelayTicks - 2; ++t) { World.Step({}); }
@@ -171,6 +174,7 @@ bool FEquipJammedRelockTest::RunTest(const FString& Parameters)
 	const FSimProjectile& P1 = World.GetProjectiles()[0];
 	TestTrue(TEXT("10 秒後重新鎖定"), !P1.bLockLost && P1.LockCount == 1 && World.GetCombatStats().ProjectilesRelocked == 1);
 	TestEqual(TEXT("改鎖定離導彈最近的敵艦 C（不是原目標 B）"), P1.TargetShipId, C);
+	TestEqual(TEXT("漂飛的 10 秒不消耗飛行時間"), P1.TicksLeft, TicksLeftAtJam);
 
 	for (int32 t = 0; t < 600 && World.GetCombatStats().ProjectilesDetonated == 0; ++t) { World.Step({}); }
 	TestEqual(TEXT("重新鎖定後追上並引爆"), World.GetCombatStats().ProjectilesDetonated, int64(1));
